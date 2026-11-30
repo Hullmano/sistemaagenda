@@ -199,6 +199,19 @@ $servicos_reais = $stmt->fetchAll();
                         <input type="text" id="cliente-nome" placeholder="Seu Nome Completo" class="form-control input-custom" required>
                         <input type="tel" id="cliente-whatsapp" placeholder="DDD + telefone (ex.: 62999999999)" inputmode="tel" autocomplete="tel-national" class="form-control input-custom" required>
                         <div class="small text-secondary">🇧🇷 +55 sera acrescentado automaticamente.</div>
+                        <div class="mt-2">
+                        <label for="cliente-nascimento" class="small text-secondary mb-1">
+                            Data de nascimento (opcional)
+                        </label>
+
+                        <input
+                            type="date"
+                            id="cliente-nascimento"
+                            class="form-control input-custom"
+                            autocomplete="bday"
+                            max="<?= date('Y-m-d') ?>"
+                        >
+                    </div>
                         <label class="small text-secondary"><input type="checkbox" id="lembrar-cliente" checked> Lembrar meus dados neste navegador</label>
                         <button type="button" id="esquecer-cliente" class="btn btn-outline-secondary btn-sm">Nao sou eu / Limpar dados salvos</button>
                     </div>
@@ -473,7 +486,9 @@ $servicos_reais = $stmt->fetchAll();
                     data: campoData.value,
                     horario: horarioSelecionado,
                     nome: campoNome.value,
-                    whatsapp: campoWhats.value
+                    whatsapp: campoWhats.value,
+                    data_nascimento:
+                        document.getElementById('cliente-nascimento').value || null,
                 })
             })
             .then(r => r.json())

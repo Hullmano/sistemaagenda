@@ -23,6 +23,46 @@ $data_agendamento = isset($dados['data']) ? trim($dados['data']) : '';
 $horario_inicio   = isset($dados['horario']) ? trim($dados['horario']) : '';
 $nome_cliente     = isset($dados['nome']) ? trim($dados['nome']) : '';
 $whatsapp_cliente = isset($dados['whatsapp']) ? trim($dados['whatsapp']) : '';
+$data_nascimento = isset($dados['data_nascimento'])
+    && is_string($dados['data_nascimento'])
+    ? trim($dados['data_nascimento'])
+    : '';
+// Validação da data de nascimento (campo opcional).
+if ($data_nascimento !== '') {
+
+    $dataValida = DateTimeImmutable::createFromFormat(
+        '!Y-m-d',
+        $data_nascimento
+    );
+
+    $hoje = new DateTimeImmutable(
+        'today',
+        new DateTimeZone('America/Sao_Paulo')
+    );
+
+    if (
+        !$dataValida ||
+        $dataValida->format('Y-m-d') !== $data_nascimento ||
+        $dataValida > $hoje ||
+        $dataValida->format('Y') < 1900
+    ) {
+        http_response_code(400);
+
+        echo json_encode([
+            'erro' => 'Informe uma data de nascimento válida.'
+        ]);
+
+        exit;
+    }
+
+} else {
+    $data_nascimento = null;
+}
+
+// Preferência opcional para convites de retorno pelo WhatsApp.
+$autorizarLembreteRetorno =
+    isset($dados['autorizar_lembrete_retorno']) &&
+    $dados['autorizar_lembrete_retorno'] === true;
 
 // 1. Validação básica de campos vazios
 if ($barbearia_id <= 0 || $servico_id <= 0 || empty($data_agendamento) || empty($horario_inicio) || empty($nome_cliente) || empty($whatsapp_cliente)) {
@@ -129,9 +169,30 @@ try {
     if ($cliente) {
         $cliente_id = $cliente['id'];
     } else {
-        $stmt = $db->prepare("INSERT INTO clientes (barbearia_id, nome, whatsapp) VALUES (?, ?, ?)");
-        $stmt->execute([$barbearia_id, $nome_cliente, $whatsapp_limpo]);
-        $cliente_id = $db->lastInsertId();
+        $stmt = $db->prepare("
+            INSERT INTO clientes (
+                barbearia_id,
+                nome,
+                whatsapp,
+                data_nascimento,
+                lembrete_retorno_autorizado,
+                lembrete_retorno_autorizado_em
+            )
+            VALUES (?, ?, ?, ?, ?, ?)
+        ");
+
+        $stmt->execute([
+            $barbearia_id,
+            $nome_cliente,
+            $whatsapp_limpo,
+            $data_nascimento,
+            $autorizarLembreteRetorno ? 1 : 0,
+            $autorizarLembreteRetorno
+                ? date('Y-m-d H:i:s')
+                : null
+        ]);
+
+        $cliente_id = (int)$db->lastInsertId();
     }
 
     // 6. Seleciona um barbeiro da barbearia.

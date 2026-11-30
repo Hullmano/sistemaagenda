@@ -242,6 +242,24 @@ $horarioFormatado = $agendamento
 </head>
 <body>
 <main class="container">
+
+    <a
+        href="/agenda/<?= rawurlencode($slug_filtrado) ?>/"
+        style="
+            display: inline-block;
+            margin-bottom: 16px;
+            padding: 10px 14px;
+            color: #cbd5e1;
+            text-decoration: none;
+            background: #151b2c;
+            border: 1px solid #334155;
+            border-radius: 8px;
+            font-size: 14px;
+        "
+    >
+        ← Voltar para agendamentos
+    </a>
+
     <div class="card">
 
         <h1><?= escaparConsulta($barbearia_nome) ?></h1>
