@@ -67,7 +67,7 @@ if ($clienteSelecionado && $clienteSelecionado > 0) {
 
     // Confirma que o cliente pertence à barbearia autenticada
     $stmt = $db->prepare("
-        SELECT id, nome, whatsapp
+        SELECT id, nome, whatsapp, data_nascimento
         FROM clientes
         WHERE id = ? AND barbearia_id = ?
         LIMIT 1
@@ -90,16 +90,42 @@ if ($clienteSelecionado && $clienteSelecionado > 0) {
                 COALESCE(NULLIF(a.nome_cliente, ''), c.nome) AS nome_agendamento,
                 s.nome AS servico_nome,
                 s.preco,
-                a.status
+                a.status,
+
+                co.valor_total AS valor_comanda,
+                co.status AS status_comanda,
+
+                (
+                    SELECT GROUP_CONCAT(
+                        ci.descricao
+                        ORDER BY ci.id
+                        SEPARATOR ' + '
+                    )
+                    FROM comanda_itens ci
+                    WHERE ci.comanda_id = co.id
+                    AND ci.tipo = 'servico'
+                ) AS servicos_comanda
+
             FROM agendamentos a
+
             JOIN clientes c
                 ON c.id = a.cliente_id
+            AND c.barbearia_id = a.barbearia_id
+
             JOIN servicos s
                 ON s.id = a.servico_id
+            AND s.barbearia_id = a.barbearia_id
+
+            LEFT JOIN comandas co
+                ON co.agendamento_id = a.id
+            AND co.barbearia_id = a.barbearia_id
+
             WHERE a.cliente_id = ?
-              AND a.barbearia_id = ?
+            AND a.barbearia_id = ?
+
             ORDER BY a.data_agendamento DESC,
-                     a.horario_inicio DESC
+                    a.horario_inicio DESC
+
             LIMIT 100
         ");
 
@@ -265,7 +291,18 @@ if ($clienteSelecionado && $clienteSelecionado > 0) {
                 <i class="fa-brands fa-whatsapp me-1"></i>
                 <?= htmlspecialchars($clienteHistorico['whatsapp'], ENT_QUOTES, 'UTF-8') ?>
             </p>
+            <p class="text-secondary small">
+                <i class="fa-solid fa-cake-candles me-1"></i>
+                Data de nascimento:
 
+                <?php if (!empty($clienteHistorico['data_nascimento'])): ?>
+                    <span class="text-white">
+                        <?= date('d/m/Y', strtotime($clienteHistorico['data_nascimento'])) ?>
+                    </span>
+                <?php else: ?>
+                    Não informada
+                <?php endif; ?>
+            </p>
             <span class="badge bg-warning text-dark">
                 <?= count($historico) ?> agendamentos exibidos
             </span>
@@ -373,14 +410,43 @@ if ($clienteSelecionado && $clienteSelecionado > 0) {
 
                     <p class="text-secondary small mb-2">
                         <i class="fa-solid fa-scissors me-1"></i>
-                        <?= htmlspecialchars($ag['servico_nome'], ENT_QUOTES, 'UTF-8') ?>
+
+                        <?= htmlspecialchars(
+                            $ag['servicos_comanda'] ?: $ag['servico_nome'],
+                            ENT_QUOTES,
+                            'UTF-8'
+                        ) ?>
                     </p>
 
                     <div class="border-top border-secondary pt-2"
                         style="--bs-border-opacity:.2;">
+
+                        <small class="text-secondary d-block mb-1">
+                            <?= $ag['valor_comanda'] !== null
+                                ? 'Total da comanda'
+                                : 'Preço do serviço' ?>
+                        </small>
+
                         <span class="text-success fw-bold">
-                            R$ <?= number_format((float)$ag['preco'], 2, ',', '.') ?>
+                            R$ <?= number_format(
+                                (float)($ag['valor_comanda'] ?? $ag['preco']),
+                                2,
+                                ',',
+                                '.'
+                            ) ?>
                         </span>
+
+                        <?php if ($ag['status_comanda'] !== null): ?>
+                            <small class="text-secondary d-block mt-1">
+                                Comanda:
+                                <?= htmlspecialchars(
+                                    $ag['status_comanda'],
+                                    ENT_QUOTES,
+                                    'UTF-8'
+                                ) ?>
+                            </small>
+                        <?php endif; ?>
+
                     </div>
 
                 </div>

@@ -241,6 +241,33 @@ if ($barbearia) {
             http_response_code(404);
             exit('Página não encontrada.');
         }
+        } elseif (
+            count($partes) === 3 &&
+            ($partes[1] ?? '') === 'meu-perfil' &&
+            ($partes[2] ?? '') === 'verificar'
+        ) {
+            // Exibe a tela de verificação do código.
+            // Ainda não realiza autenticação.
+            require_once __DIR__ . '/views/cliente_perfil_verificar.php';
+            exit;
+        } elseif (
+            isset($partes[1]) &&
+            $partes[1] === 'meu-perfil' &&
+            count($partes) === 2
+        ) {
+            require_once __DIR__ . '/helpers/auth_cliente.php';
+
+            $clienteAutenticado = obterClienteAutenticado(
+                (int)$barbearia_id
+            );
+
+            if ($clienteAutenticado !== null) {
+                include __DIR__ . '/views/cliente_perfil.php';
+            } else {
+                include __DIR__ . '/views/cliente_perfil_login.php';
+            }
+
+            exit;
         } elseif (isset($partes[1]) && $partes[1] === 'agendamento') {
 
             // Página pública de consulta individual de agendamento.
