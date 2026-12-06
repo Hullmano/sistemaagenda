@@ -110,6 +110,18 @@ $slugBarbearia = $barbearia['slug'] ?? '';
 
     $otpAtivo = ($config['cliente_perfil_otp_ativo'] ?? false) === true;
 
+    // Restrição temporária para teste controlado em produção.
+    // Quando configurada, somente o cliente autorizado
+    // poderá receber códigos OTP.
+    $clienteTesteId = (int)($config['cliente_perfil_otp_cliente_teste_id'] ?? 0);
+
+    if (
+        $clienteTesteId > 0 &&
+        (int)$clienteId !== $clienteTesteId
+    ) {
+        $clienteId = false;
+    }
+
     // Impede que a API informe uma solicitação bem-sucedida
     // enquanto o acesso por código estiver desativado.
     if (!$otpAtivo) {
