@@ -116,8 +116,9 @@ $slugBarbearia = $barbearia['slug'] ?? '';
     $clienteTesteId = (int)($config['cliente_perfil_otp_cliente_teste_id'] ?? 0);
 
     if (
-        $clienteTesteId > 0 &&
-        (int)$clienteId !== $clienteTesteId
+        $clienteTesteId <= 0 ||
+        (int)$clienteId !== $clienteTesteId ||
+        $slugBarbearia !== 'newbarb'
     ) {
         $clienteId = false;
     }
