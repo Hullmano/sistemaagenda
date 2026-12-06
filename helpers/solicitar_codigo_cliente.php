@@ -17,7 +17,7 @@ function solicitarCodigoCliente(
     int $clienteId,
     string $numero,
     string $slugBarbearia
-): bool {
+): array|false {
     $config = agendaConfig();
 
     // Bloqueio obrigatório enquanto o recurso não for ativado.
@@ -106,5 +106,11 @@ $atualizado = atualizarStatusEnvioCodigoCliente(
     $envioAceito
 );
 
-return $envioAceito && $atualizado;
+if (!$envioAceito || !$atualizado) {
+    return false;
+}
+
+return [
+    'codigo_id' => $codigoId
+];
 }

@@ -59,6 +59,7 @@ try {
 
     $barbeariaId = (int)$pendente['barbearia_id'];
     $whatsapp = (string)$pendente['whatsapp'];
+    $codigoId = (int)($pendente['codigo_id'] ?? 0);
     $codigo = $dados['codigo'] ?? '';
 
     // Controla as tentativas da solicitação atual.
@@ -82,6 +83,7 @@ try {
 
     if (
         $barbeariaId <= 0 ||
+        $codigoId <= 0 ||
         !preg_match('/^55[1-9][0-9]{9,10}$/', $whatsapp) ||
         !is_string($codigo) ||
         !preg_match('/^[0-9]{6}$/', $codigo)
@@ -130,6 +132,7 @@ try {
         $db,
         $barbeariaId,
         $clienteId,
+        $codigoId,
         $codigo
     );
 

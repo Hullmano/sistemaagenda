@@ -87,11 +87,13 @@ function autenticarClientePorCodigo(
     PDO $db,
     int $barbeariaId,
     int $clienteId,
+    int $codigoId,
     string $codigo
 ): bool {
     if (
         $barbeariaId <= 0 ||
         $clienteId <= 0 ||
+        $codigoId <= 0 ||
         !preg_match('/^[0-9]{6}$/', $codigo)
     ) {
         return false;
@@ -122,6 +124,7 @@ function autenticarClientePorCodigo(
         $db,
         $barbeariaId,
         $clienteId,
+        $codigoId,
         $codigo
     )) {
         return false;

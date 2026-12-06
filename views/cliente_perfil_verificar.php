@@ -2,7 +2,7 @@
 // views/cliente_perfil_verificar.php
 
 $slugSeguro = htmlspecialchars(
-    (string)($barbearia['slug'] ?? ''),
+    rawurlencode((string)($partes[0] ?? '')),
     ENT_QUOTES,
     'UTF-8'
 );

@@ -168,8 +168,12 @@ function validarCodigoAcessoCliente(
     PDO $db,
     int $barbeariaId,
     int $clienteId,
+    int $codigoId,
     string $codigo
 ): bool {
+    if ($codigoId <= 0) {
+        return false;
+    }
     if (!preg_match('/^[0-9]{6}$/', $codigo)) {
         return false;
     }
@@ -188,14 +192,14 @@ function validarCodigoAcessoCliente(
             (expira_em <= NOW()) AS expirado
             FROM cliente_codigos_acesso
             WHERE barbearia_id = ?
-              AND cliente_id = ?
-              AND status_envio = 'enviado'
-            ORDER BY id DESC
+            AND cliente_id = ?
+            AND id = ?
+            AND status_envio = 'enviado'
             LIMIT 1
             FOR UPDATE
         ");
 
-        $stmt->execute([$barbeariaId, $clienteId]);
+        $stmt->execute([$barbeariaId, $clienteId, $codigoId]);
         $registro = $stmt->fetch(PDO::FETCH_ASSOC);
 
         if (

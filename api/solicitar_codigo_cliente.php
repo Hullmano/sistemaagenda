@@ -135,12 +135,14 @@ $slugBarbearia = $barbearia['slug'] ?? '';
             $slugBarbearia
         );
 
-        if ($solicitado) {
-            // Substitui a solicitação anterior somente
-            // quando uma nova emissão for aceita.
+        if (
+            is_array($solicitado) &&
+            (int)($solicitado['codigo_id'] ?? 0) > 0
+        ) {
             $_SESSION['cliente_otp_pendente'] = [
                 'barbearia_id' => $barbeariaId,
                 'whatsapp' => $numero,
+                'codigo_id' => (int)$solicitado['codigo_id'],
                 'criado_em' => time()
             ];
 
