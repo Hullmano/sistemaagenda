@@ -81,6 +81,48 @@ $otpDisponivel = ($configPerfil['cliente_perfil_otp_ativo'] ?? false) === true;
         }
     </style>
 </head>
+
+<body>
+<main>
+    <div class="card">
+        <h1>Meu Perfil</h1>
+
+        <p>
+            Consulte seus atendimentos e configure
+            suas preferências na <?= $nomeBarbearia ?>.
+        </p>
+
+        <label for="whatsapp">Seu WhatsApp</label>
+
+        <input
+            type="tel"
+            id="whatsapp"
+            placeholder="DDD + número"
+            autocomplete="tel-national"
+            inputmode="tel"
+        >
+
+        <button
+            type="button"
+            id="btn-receber-codigo"
+            <?= $otpDisponivel ? '' : 'disabled' ?>
+        >
+            Receber código de acesso
+        </button>
+
+        <p
+            id="mensagem-acesso"
+            role="status"
+            aria-live="polite"
+            style="font-size: 13px;"
+        ></p>
+
+        <p style="font-size: 12px;">
+            O acesso será confirmado por um código enviado
+            ao WhatsApp cadastrado.
+        </p>
+    </div>
+</main>
 <script>
     const barbeariaId = <?= $barbeariaId ?>;
     const slugBarbearia = <?= json_encode($slugBarbearia) ?>;
@@ -142,46 +184,5 @@ $otpDisponivel = ($configPerfil['cliente_perfil_otp_ativo'] ?? false) === true;
 
     botaoReceber.addEventListener('click', solicitarCodigoPerfil);
 </script>
-<body>
-<main>
-    <div class="card">
-        <h1>Meu Perfil</h1>
-
-        <p>
-            Consulte seus atendimentos e configure
-            suas preferências na <?= $nomeBarbearia ?>.
-        </p>
-
-        <label for="whatsapp">Seu WhatsApp</label>
-
-        <input
-            type="tel"
-            id="whatsapp"
-            placeholder="DDD + número"
-            autocomplete="tel-national"
-            inputmode="tel"
-        >
-
-        <button
-            type="button"
-            id="btn-receber-codigo"
-            <?= $otpDisponivel ? '' : 'disabled' ?>
-        >
-            Receber código de acesso
-        </button>
-
-        <p
-            id="mensagem-acesso"
-            role="status"
-            aria-live="polite"
-            style="font-size: 13px;"
-        ></p>
-
-        <p style="font-size: 12px;">
-            O acesso será confirmado por um código enviado
-            ao WhatsApp cadastrado.
-        </p>
-    </div>
-</main>
 </body>
 </html>
