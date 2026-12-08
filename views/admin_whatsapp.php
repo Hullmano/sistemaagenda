@@ -46,6 +46,22 @@ if (!in_array($antecedenciaCancelamento, [30, 60], true)) {
 
 $antecedenciaLembrete = $antecedenciaCancelamento + 5;
 
+// Configuracao dos lembretes de retorno.
+$stmtRetorno = $db->prepare("
+    SELECT lembrete_retorno_antecedencia_dias
+    FROM barbearias
+    WHERE id = ?
+    LIMIT 1
+");
+
+$stmtRetorno->execute([(int)$barbearia_id]);
+
+$antecedenciaRetorno = (int)$stmtRetorno->fetchColumn();
+
+if ($antecedenciaRetorno < 1 || $antecedenciaRetorno > 5) {
+    $antecedenciaRetorno = 3;
+}
+
 // FUNÇÃO AUXILIAR CORRIGIDA PARA V2: Verifica o real estado no endpoint connectionState
 function checarStatusConexao($url, $instance, $key) {
     $ch = curl_init("$url/instance/connectionState/$instance");
@@ -299,6 +315,76 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['gerar_qr'])) {
 
         </div>
 
+        <!-- Configuracoes de lembretes de retorno -->
+        <div class="wa-card p-4 shadow-sm mt-4">
+
+            <h5 class="fw-bold mb-3">
+                <i class="fa-solid fa-calendar-check text-warning me-2"></i>
+                Lembretes de retorno
+            </h5>
+
+            <p class="text-secondary small">
+                Envie automaticamente um convite para o cliente
+                agendar novamente, considerando um intervalo
+                estimado de 15 dias entre atendimentos.
+            </p>
+
+            <div class="mb-3">
+                <label for="antecedenciaRetorno"
+                    class="form-label fw-bold">
+                    Enviar lembrete com antecedência de:
+                </label>
+
+                <select
+                    id="antecedenciaRetorno"
+                    class="form-select bg-dark text-white border-secondary"
+                >
+                    <?php for ($dia = 1; $dia <= 5; $dia++): ?>
+                        <option
+                            value="<?= $dia ?>"
+                            <?= $antecedenciaRetorno === $dia ? 'selected' : '' ?>
+                        >
+                            <?= $dia ?> <?= $dia === 1 ? 'dia' : 'dias' ?> antes
+                        </option>
+                    <?php endfor; ?>
+                </select>
+            </div>
+
+            <div class="p-3 rounded-3 border border-secondary mb-3">
+                <div class="d-flex justify-content-between gap-2 mb-2">
+                    <span class="text-secondary small">
+                        Retorno estimado
+                    </span>
+                    <strong>15 dias</strong>
+                </div>
+
+                <div class="d-flex justify-content-between gap-2">
+                    <span class="text-secondary small">
+                        Envio do convite
+                    </span>
+                    <strong id="previewRetorno">
+                        <?= $antecedenciaRetorno ?>
+                        <?= $antecedenciaRetorno === 1 ? 'dia' : 'dias' ?> antes
+                    </strong>
+                </div>
+            </div>
+
+            <button
+                type="button"
+                id="btnSalvarRetorno"
+                class="btn btn-warning w-100 fw-bold"
+                disabled
+            >
+                Salvar configuração
+            </button>
+
+            <div
+                id="mensagemRetorno"
+                class="alert alert-danger mt-3 d-none"
+                role="alert"
+            ></div>
+
+        </div>
     </main>
 
     <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/js/bootstrap.bundle.min.js"></script>
@@ -393,9 +479,94 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['gerar_qr'])) {
             }
         });
 
+        // ===== CONFIGURACAO DE LEMBRETES DE RETORNO =====
+        const seletorRetorno = document.getElementById('antecedenciaRetorno');
+        const previewRetorno = document.getElementById('previewRetorno');
+        const btnSalvarRetorno = document.getElementById('btnSalvarRetorno');
+        const mensagemRetorno = document.getElementById('mensagemRetorno');
 
+        let valorRetornoSalvo = Number(seletorRetorno.value);
+        let salvandoRetorno = false;
+
+        seletorRetorno.addEventListener('change', function () {
+            const dias = Number(seletorRetorno.value);
+
+            if (!Number.isInteger(dias) || dias < 1 || dias > 5) {
+                btnSalvarRetorno.disabled = true;
+                return;
+            }
+
+            previewRetorno.textContent =
+                dias + (dias === 1 ? ' dia antes' : ' dias antes');
+
+            btnSalvarRetorno.disabled = dias === valorRetornoSalvo;
+        });
+
+        btnSalvarRetorno.addEventListener('click', async function () {
+            if (salvandoRetorno || btnSalvarRetorno.disabled) return;
+
+            const dias = Number(seletorRetorno.value);
+
+            if (!Number.isInteger(dias) || dias < 1 || dias > 5) return;
+
+            salvandoRetorno = true;
+            btnSalvarRetorno.disabled = true;
+            btnSalvarRetorno.textContent = 'Salvando...';
+
+            mensagemRetorno.classList.add('d-none');
+            mensagemRetorno.classList.remove('alert-success', 'alert-danger');
+
+            try {
+                const resposta = await fetch(
+                    '/agenda/api/salvar_configuracao_retorno.php',
+                    {
+                        method: 'POST',
+                        credentials: 'same-origin',
+                        headers: {
+                            'Content-Type': 'application/json',
+                            'X-CSRF-Token': <?= json_encode(
+                                gerarTokenCsrf(),
+                                JSON_HEX_TAG | JSON_HEX_AMP |
+                                JSON_HEX_APOS | JSON_HEX_QUOT
+                            ) ?>
+                        },
+                        body: JSON.stringify({
+                            lembrete_retorno_antecedencia_dias: dias
+                        })
+                    }
+                );
+
+                const dados = await resposta.json();
+
+                if (!resposta.ok || dados.sucesso !== true) {
+                    throw new Error(
+                        dados.erro || 'Nao foi possivel salvar a configuracao.'
+                    );
+                }
+
+                valorRetornoSalvo = dias;
+
+                mensagemRetorno.textContent =
+                    'Configuracao salva com sucesso!';
+                mensagemRetorno.classList.add('alert-success');
+                mensagemRetorno.classList.remove('d-none');
+
+                btnSalvarRetorno.disabled = true;
+
+            } catch (erro) {
+                mensagemRetorno.textContent =
+                    erro.message || 'Erro de comunicacao.';
+                mensagemRetorno.classList.add('alert-danger');
+                mensagemRetorno.classList.remove('d-none');
+
+                btnSalvarRetorno.disabled = false;
+
+            } finally {
+                salvandoRetorno = false;
+                btnSalvarRetorno.textContent = 'Salvar configuração';
+            }
+        });
     });
     </script>
-
 </body>
 </html>
