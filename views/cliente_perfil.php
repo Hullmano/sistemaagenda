@@ -77,6 +77,9 @@ $stmtHistorico->execute([
     (int)$barbearia_id
 ]);
 
+// Carrega os agendamentos antes de classificá-los.
+$historico = $stmtHistorico->fetchAll(PDO::FETCH_ASSOC);
+
 $proximosAgendamentos = [];
 $atendimentosAnteriores = [];
 
@@ -99,8 +102,6 @@ foreach ($historico as $agendamento) {
         $atendimentosAnteriores[] = $agendamento;
     }
 }
-
-$historico = $stmtHistorico->fetchAll(PDO::FETCH_ASSOC);
 
 $nome = htmlspecialchars(
     (string)$cliente['nome'],
@@ -393,15 +394,6 @@ $dataNascimento = !empty($cliente['data_nascimento'])
         <p class="subtitulo" style="font-size: 12px;"></p>
     </section>
 
-    <div class="atalhos">
-        <div class="atalho">
-            <div class="atalho-icone">▦</div>
-            <div class="atalho-titulo">Histórico</div>
-            <div class="atalho-descricao">
-                Em breve
-            </div>
-        </div>
-
     <?php
     $situacoes = [
         'agendado' => 'Agendado',
@@ -486,15 +478,6 @@ $dataNascimento = !empty($cliente['data_nascimento'])
         <?php endif; ?>
     </section>
 
-
-        <div class="atalho">
-            <div class="atalho-icone">♧</div>
-            <div class="atalho-titulo">Preferências</div>
-            <div class="atalho-descricao">
-                Em breve
-            </div>
-        </div>
-    </div>
 </main>
 <script>
     const checkboxLembrete = document.getElementById('autorizar-lembrete');
