@@ -427,11 +427,8 @@ $dataNascimento = !empty($cliente['data_nascimento'])
         <?php if (empty($proximosAgendamentos)): ?>
             <p class="subtitulo">Você não possui agendamentos futuros.</p>
         <?php else: ?>
-            <?php foreach ($atendimentosAnteriores as $indice => $agendamento): ?>
-                <div
-                    class="item-agendamento historico-item"
-                    <?= $indice >= 5 ? 'style="display:none;"' : '' ?>
-                >
+            <?php foreach ($proximosAgendamentos as $agendamento): ?>
+                <div class="item-agendamento">
                     <div class="item-topo">
                         <strong>
                             <?= htmlspecialchars(
@@ -464,8 +461,11 @@ $dataNascimento = !empty($cliente['data_nascimento'])
         <?php if (empty($atendimentosAnteriores)): ?>
             <p class="subtitulo">Nenhum atendimento anterior encontrado.</p>
         <?php else: ?>
-            <?php foreach ($atendimentosAnteriores as $agendamento): ?>
-                <div class="item-agendamento">
+            <?php foreach ($atendimentosAnteriores as $indice => $agendamento): ?>
+                <div
+                    class="item-agendamento historico-item"
+                    <?= $indice >= 5 ? 'style="display:none;"' : '' ?>
+                >
                     <div class="item-topo">
                         <strong>
                             <?= htmlspecialchars(
