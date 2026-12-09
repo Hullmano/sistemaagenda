@@ -655,3 +655,195 @@ function finalizarProcessamentoRetorno(
 
     return $stmt->rowCount() === 1;
 }
+/**
+ * Verifica se a instancia WhatsApp esta conectada.
+ *
+ * Somente consulta a Evolution API.
+ * Nao envia mensagens nem modifica o banco.
+ */
+function instanciaRetornoConectada(
+    string $apiUrlBase,
+    string $apiKey,
+    string $slugBarbearia
+): bool {
+
+    if (
+        $apiUrlBase === '' ||
+        $apiKey === '' ||
+        $slugBarbearia === ''
+    ) {
+        return false;
+    }
+
+    $apiUrlBase = rtrim($apiUrlBase, '/');
+
+    if (
+        !filter_var($apiUrlBase, FILTER_VALIDATE_URL) ||
+        !in_array(
+            parse_url($apiUrlBase, PHP_URL_SCHEME),
+            ['http', 'https'],
+            true
+        )
+    ) {
+        return false;
+    }
+
+    $instancia = 'barber_' . $slugBarbearia;
+
+    $urlStatus = $apiUrlBase
+        . '/instance/connectionState/'
+        . rawurlencode($instancia);
+
+    $ch = curl_init($urlStatus);
+
+    if ($ch === false) {
+        return false;
+    }
+
+    curl_setopt_array($ch, [
+        CURLOPT_RETURNTRANSFER => true,
+        CURLOPT_CONNECTTIMEOUT => 3,
+        CURLOPT_TIMEOUT => 5,
+        CURLOPT_HTTPHEADER => [
+            'apikey: ' . $apiKey
+        ]
+    ]);
+
+    $resposta = curl_exec($ch);
+    $httpStatus = curl_getinfo($ch, CURLINFO_HTTP_CODE);
+
+    curl_close($ch);
+
+    if ($resposta === false || $httpStatus !== 200) {
+        return false;
+    }
+
+    $dados = json_decode($resposta, true);
+
+    if (!is_array($dados)) {
+        return false;
+    }
+
+    $estado = $dados['instance']['state']
+        ?? $dados['status']
+        ?? '';
+
+    return in_array(
+        $estado,
+        ['open', 'connected'],
+        true
+    );
+}
+
+/**
+ * Interpreta a resposta da Evolution API.
+ * Nao envia mensagens e nao modifica o banco.
+ */
+function interpretarRespostaEnvioRetorno(
+    int $httpCode,
+    string|false $resposta,
+    string $erroTransporte = ''
+): array {
+
+    if ($resposta === false || $erroTransporte !== '') {
+        return [
+            'resultado' => 'incerto',
+            'confirmado' => false
+        ];
+    }
+
+    $dados = json_decode($resposta, true);
+
+    $idMensagem = is_array($dados)
+        ? ($dados['key']['id'] ?? null)
+        : null;
+
+    if (
+        in_array($httpCode, [200, 201], true) &&
+        is_string($idMensagem) &&
+        trim($idMensagem) !== ''
+    ) {
+        return [
+            'resultado' => 'aceito',
+            'confirmado' => true
+        ];
+    }
+
+    if (in_array($httpCode, [401, 403, 404, 429], true)) {
+        return [
+            'resultado' => 'rejeitado',
+            'confirmado' => false
+        ];
+    }
+
+    return [
+        'resultado' => 'incerto',
+        'confirmado' => false
+    ];
+}
+
+/**
+ * Testa o envio HTTP de retorno usando exclusivamente
+ * o simulador local da Evolution API.
+ *
+ * Nao envia mensagens reais e nao altera o banco.
+ */
+function enviarRetornoSimulado(string $mensagem): array
+{
+    $url = 'http://127.0.0.1:18081/message/sendText/barber_teste';
+    $numero = '5500000000000';
+
+    // Protecao contra execucao fora do ambiente local.
+    if (PHP_SAPI !== 'cli') {
+        throw new RuntimeException(
+            'Teste permitido somente pelo terminal.'
+        );
+    }
+
+    $payload = json_encode([
+        'number' => $numero,
+        'text' => $mensagem
+    ], JSON_UNESCAPED_UNICODE | JSON_THROW_ON_ERROR);
+
+    $ch = curl_init($url);
+
+    if ($ch === false) {
+        throw new RuntimeException(
+            'Falha ao iniciar requisicao simulada.'
+        );
+    }
+
+    curl_setopt_array($ch, [
+        CURLOPT_POST => true,
+        CURLOPT_POSTFIELDS => $payload,
+        CURLOPT_RETURNTRANSFER => true,
+        CURLOPT_CONNECTTIMEOUT => 3,
+        CURLOPT_TIMEOUT => 5,
+        CURLOPT_HTTPHEADER => [
+            'Content-Type: application/json',
+            'apikey: CHAVE_FICTICIA_TESTE'
+        ]
+    ]);
+
+    $resposta = curl_exec($ch);
+    $httpCode = (int)curl_getinfo(
+        $ch,
+        CURLINFO_HTTP_CODE
+    );
+    $erro = curl_error($ch);
+
+    curl_close($ch);
+
+    $interpretacao = interpretarRespostaEnvioRetorno(
+        $httpCode,
+        $resposta,
+        $erro
+    );
+
+    return [
+        'http' => $httpCode,
+        'resultado' => $interpretacao['resultado'],
+        'confirmado' => $interpretacao['confirmado'],
+        'erro_transporte' => $erro
+    ];
+}

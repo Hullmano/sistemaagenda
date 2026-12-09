@@ -1,244 +1,192 @@
 <?php
 // cron/lembrete_retorno.php
+// Execucao padrao: diagnostico, sem gravacao ou envio.
+// Envio real: LEMBRETE_RETORNO_MODO=envio (somente CLI).
 
 declare(strict_types=1);
-
 date_default_timezone_set('America/Sao_Paulo');
 
 require_once __DIR__ . '/../db.php';
+require_once __DIR__ . '/../config.php';
 require_once __DIR__ . '/../helpers/lembrete_retorno.php';
 require_once __DIR__ . '/../helpers/mensagem_retorno.php';
-require_once __DIR__ . '/../config.php';
+require_once __DIR__ . '/../helpers/telefone.php';
 
 $config = agendaConfig();
-$appUrl = rtrim($config['app_url'] ?? '', '/');
-
 $db = Database::getConnection();
+$modo = getenv('LEMBRETE_RETORNO_MODO') ?: 'diagnostico';
+if (!in_array($modo, ['diagnostico', 'envio'], true)) {
+    exit("Modo invalido. Use diagnostico ou envio.\n");
+}
+if ($modo === 'envio' && PHP_SAPI !== 'cli') {
+    exit("Envio permitido somente via CLI.\n");
+}
 
-// Diagnostico e o modo padrao.
-$modo = getenv('LEMBRETE_RETORNO_MODO') === 'reserva'
-    ? 'reserva'
-    : 'diagnostico';
+$hoje = (new DateTimeImmutable('today', new DateTimeZone('America/Sao_Paulo')))->format('Y-m-d');
+$appUrl = rtrim((string)($config['app_url'] ?? ''), '/');
+$apiUrl = rtrim((string)($config['evolution_url'] ?? ''), '/');
+$apiKey = trim((string)($config['evolution_api_key'] ?? ''));
 
-// Reserva definitiva: somente via CLI e no banco local de testes.
-if ($modo === 'reserva') {
-    if (PHP_SAPI !== 'cli') {
-        exit("ERRO: reserva permitida somente via terminal.\n");
+// Durante o piloto, configurar LEMBRETE_RETORNO_CLIENTE_TESTE_ID=11.
+// Ausencia da variavel NUNCA libera envios em massa.
+$clienteTesteId = (int)(getenv('LEMBRETE_RETORNO_CLIENTE_TESTE_ID') ?: 0);
+if ($modo === 'envio') {
+    if ($clienteTesteId <= 0) {
+        exit("Envio bloqueado: defina LEMBRETE_RETORNO_CLIENTE_TESTE_ID.\n");
     }
-
-    $bancoAtual = $db->query(
-        "SELECT DATABASE()"
-    )->fetchColumn();
-
-    if ($bancoAtual !== 'saas_barbearia_teste') {
-        exit("ERRO: reserva bloqueada fora do banco de testes.\n");
+    if (parse_url($appUrl, PHP_URL_SCHEME) !== 'https' ||
+        !filter_var($appUrl, FILTER_VALIDATE_URL) ||
+        !filter_var($apiUrl, FILTER_VALIDATE_URL) ||
+        !in_array(parse_url($apiUrl, PHP_URL_SCHEME), ['http', 'https'], true) ||
+        $apiKey === '') {
+        exit("Envio bloqueado: app_url HTTPS ou Evolution API nao configurados.\n");
     }
 }
 
-/**
- * Simula a reserva segura de um lembrete.
- *
- * Verifica novamente as condicoes no banco.
- * Utiliza transacao com rollback.
- * Nao envia WhatsApp.
- */
-$hoje = (new DateTimeImmutable(
-    'today',
-    new DateTimeZone('America/Sao_Paulo')
-))->format('Y-m-d');
-
-// Cancelamento automatico somente no modo reserva.
-// O diagnostico permanece sem alteracoes no banco.
-if ($modo === 'reserva') {
-
-    $cancelados = cancelarLembretesRetornoInvalidos($db);
-
-    echo "===== MANUTENCAO DOS LEMBRETES =====\n";
-    echo "Reservas invalidas canceladas: {$cancelados}\n";
-    echo "Nenhum WhatsApp enviado.\n\n";
+// Uma execucao por vez, inclusive quando chamada manualmente.
+$lock = $db->query("SELECT GET_LOCK('agenda_lembrete_retorno', 0)");
+$lockOk = (int)$lock->fetchColumn() === 1;
+$lock->closeCursor();
+if (!$lockOk) {
+    exit("Outro processamento de retorno esta ativo.\n");
 }
 
-// Nesta etapa, o cron funciona exclusivamente em diagnostico.
-// Nao altera o banco e nao envia mensagens.
+try {
+    echo "Lembretes de retorno | {$hoje} | modo {$modo}\n";
 
-echo "===== DIAGNOSTICO AUTOMATICO DE RETORNO =====\n";
-echo "Data: {$hoje}\n\n";
-
-$sql = "
-    SELECT
-        a.id AS agendamento_id,
-        a.barbearia_id,
-        a.cliente_id,
-        a.data_agendamento,
-        c.nome AS cliente,
-        c.lembrete_retorno_autorizado AS autorizado,
-        b.nome AS barbearia,
-        b.slug AS barbearia_slug,
-        b.lembrete_retorno_antecedencia_dias AS antecedencia
-    FROM agendamentos a
-    JOIN clientes c
-        ON c.id = a.cliente_id
-       AND c.barbearia_id = a.barbearia_id
-    JOIN barbearias b
-        ON b.id = a.barbearia_id
-    WHERE a.status = 'concluido'
-      AND b.ativo = 1
-    ORDER BY
-        a.barbearia_id,
-        a.cliente_id,
-        a.data_agendamento DESC,
-        a.horario_inicio DESC,
-        a.id DESC
-";
-
-$registros = $db->query($sql)->fetchAll(PDO::FETCH_ASSOC);
-
-$clientes = [];
-
-foreach ($registros as $r) {
-    $chave = $r['barbearia_id'] . ':' . $r['cliente_id'];
-
-    if (!isset($clientes[$chave])) {
-        $clientes[$chave] = [
-            'agendamento_id' => (int)$r['agendamento_id'],
-            'barbearia_id' => (int)$r['barbearia_id'],
-            'cliente_id' => (int)$r['cliente_id'],
-            'cliente' => $r['cliente'],
-            'barbearia' => $r['barbearia'],
-            'barbearia_slug' => $r['barbearia_slug'],
-            'autorizado' => (int)$r['autorizado'],
-            'antecedencia' => (int)$r['antecedencia'],
-            'datas' => []
-        ];
+    if ($modo === 'envio') {
+        $cancelados = cancelarLembretesRetornoInvalidos($db);
+        echo "Reservas invalidas canceladas: {$cancelados}\n";
     }
 
-    $clientes[$chave]['datas'][] = $r['data_agendamento'];
-}
+    // Um registro por cliente e barbearia: ultimo atendimento concluido.
+    $stmt = $db->query("
+        SELECT a.barbearia_id, a.cliente_id,
+               c.nome AS cliente, c.whatsapp,
+               c.lembrete_retorno_autorizado AS autorizado,
+               b.nome AS barbearia, b.slug AS barbearia_slug,
+               b.lembrete_retorno_antecedencia_dias AS antecedencia
+        FROM agendamentos a
+        JOIN clientes c ON c.id = a.cliente_id
+                       AND c.barbearia_id = a.barbearia_id
+        JOIN barbearias b ON b.id = a.barbearia_id
+        WHERE a.status = 'concluido' AND b.ativo = 1
+        GROUP BY a.barbearia_id, a.cliente_id,
+                 c.nome, c.whatsapp, c.lembrete_retorno_autorizado,
+                 b.nome, b.slug, b.lembrete_retorno_antecedencia_dias
+    ");
+    $clientes = $stmt->fetchAll(PDO::FETCH_ASSOC);
 
-$stmtFuturo = $db->prepare("
-    SELECT COUNT(*)
-    FROM agendamentos
-    WHERE barbearia_id = ?
-      AND cliente_id = ?
-      AND status = 'agendado'
-      AND TIMESTAMP(data_agendamento, horario_inicio) > ?
-");
+    $stmtDatas = $db->prepare("
+        SELECT DISTINCT data_agendamento
+        FROM agendamentos
+        WHERE barbearia_id = ? AND cliente_id = ? AND status = 'concluido'
+        ORDER BY data_agendamento DESC LIMIT 5
+    ");
+    $stmtFuturo = $db->prepare("
+        SELECT COUNT(*) FROM agendamentos
+        WHERE barbearia_id = ? AND cliente_id = ? AND status = 'agendado'
+          AND TIMESTAMP(data_agendamento, horario_inicio) > NOW()
+    ");
 
-$stmtLembrete = $db->prepare("
-    SELECT status
-    FROM lembretes_retorno
-    WHERE agendamento_id = ?
-    LIMIT 1
-");
-
-$elegiveis = 0;
-
-foreach ($clientes as $cliente) {
-
-    $previsao = calcularPrevisaoRetorno(
-        $cliente['datas'],
-        $cliente['antecedencia']
-    );
-
-    if ($previsao === null) {
-        continue;
-    }
-
-    $motivo = null;
-
-    if (!$cliente['autorizado']) {
-        $motivo = 'Cliente nao autorizou mensagens';
-    } elseif ($previsao['data_envio'] !== $hoje) {
-        $motivo = 'Fora da data programada';
-    }
-
-    $stmtFuturo->execute([
-        $cliente['barbearia_id'],
-        $cliente['cliente_id'],
-        date('Y-m-d H:i:s')
-    ]);
-
-    $possuiAgendamento = (int)$stmtFuturo->fetchColumn() > 0;
-
-    if ($motivo === null && $possuiAgendamento) {
-        $motivo = 'Cliente ja possui agendamento futuro';
-    }
-
-    $stmtLembrete->execute([$cliente['agendamento_id']]);
-    $lembreteExistente = $stmtLembrete->fetchColumn();
-
-    if ($motivo === null && $lembreteExistente !== false) {
-        $motivo = 'Lembrete ja registrado';
-    }
-
-    echo "Cliente: {$cliente['cliente']}\n";
-    echo "Barbearia: {$cliente['barbearia']}\n";
-    echo "Calculo: {$previsao['tipo_calculo']}\n";
-    echo "Intervalo: {$previsao['intervalo_retorno_dias']} dias\n";
-    echo "Retorno previsto: {$previsao['retorno_previsto']}\n";
-    echo "Envio previsto: {$previsao['data_envio']}\n";
-
-    if ($motivo !== null) {
-        echo "Resultado: IGNORADO - {$motivo}\n";
-    } else {
-
-        $reservaAceita = false;
-
-        if ($modo === 'reserva') {
-
-            $reservaId = reservarLembreteRetorno(
-                $db,
-                $cliente['barbearia_id'],
-                $cliente['cliente_id']
-            );
-
-            if ($reservaId !== null) {
-                $reservaAceita = true;
-                echo "Reserva definitiva criada: ID {$reservaId}\n";
-                echo "Status: pendente\n";
-            }
-
-        } else {
-
-            $reservaAceita = simularReservaRetorno(
-                $db,
-                $cliente,
-                $previsao
-            );
-
-            if ($reservaAceita) {
-                echo "Reserva simulada com sucesso (ROLLBACK).\n";
-            }
+    $elegiveis = 0;
+    $enviados = 0;
+    foreach ($clientes as $cliente) {
+        $barbeariaId = (int)$cliente['barbearia_id'];
+        $clienteId = (int)$cliente['cliente_id'];
+        if ($modo === 'envio' && $clienteId !== $clienteTesteId) {
+            continue;
         }
 
-        if (!$reservaAceita) {
-            echo "Resultado: IGNORADO - Reserva nao autorizada pelo banco\n";
-            echo "----------------------------------\n";
+        $stmtDatas->execute([$barbeariaId, $clienteId]);
+        $datas = $stmtDatas->fetchAll(PDO::FETCH_COLUMN);
+        $stmtDatas->closeCursor();
+        $previsao = calcularPrevisaoRetorno($datas, (int)$cliente['antecedencia']);
+        if ($previsao === null || $previsao['data_envio'] !== $hoje) {
+            continue;
+        }
+        if ((int)$cliente['autorizado'] !== 1) {
+            echo "Cliente {$clienteId}: sem autorizacao.\n";
+            continue;
+        }
+        $stmtFuturo->execute([$barbeariaId, $clienteId]);
+        $temFuturo = (int)$stmtFuturo->fetchColumn() > 0;
+        $stmtFuturo->closeCursor();
+        if ($temFuturo) {
+            echo "Cliente {$clienteId}: ja possui agendamento futuro.\n";
             continue;
         }
 
         $elegiveis++;
+        echo "Cliente {$clienteId}: retorno {$previsao['retorno_previsto']}, envio {$hoje}, "
+            . "intervalo {$previsao['intervalo_retorno_dias']} dias.\n";
+        if ($modo === 'diagnostico') {
+            continue;
+        }
 
-        echo "Resultado: ELEGIVEL - {$modo}\n";
+        // Antes de reservar, validar o telefone e a conexao: evita inutilizar a reserva.
+        $numero = normalizarWhatsappBR((string)$cliente['whatsapp']);
+        if ($numero === null) {
+            echo "Cliente {$clienteId}: telefone invalido.\n";
+            continue;
+        }
+        if (!instanciaRetornoConectada($apiUrl, $apiKey, (string)$cliente['barbearia_slug'])) {
+            echo "Cliente {$clienteId}: instancia WhatsApp desconectada.\n";
+            continue;
+        }
 
-        $linkAgendamento = $appUrl
-            . '/agenda/'
-            . rawurlencode($cliente['barbearia_slug']);
+        // A reserva revalida autorizacao, data, atendimento e ausencia de agendamento.
+        $lembreteId = reservarLembreteRetorno($db, $barbeariaId, $clienteId);
+        if ($lembreteId === null || !iniciarProcessamentoRetorno($db, $lembreteId)) {
+            echo "Cliente {$clienteId}: sem reserva elegivel para processamento.\n";
+            continue;
+        }
 
-        $mensagem = montarMensagemRetorno(
-            $cliente['cliente'],
-            $cliente['barbearia'],
-            $linkAgendamento
-        );
-
-        echo "\n===== PREVIA DA MENSAGEM =====\n";
-        echo $mensagem . "\n";
-        echo "==============================\n";
+        try {
+            $mensagem = montarMensagemRetorno(
+                (string)$cliente['cliente'],
+                (string)$cliente['barbearia'],
+                $appUrl . '/agenda/' . rawurlencode((string)$cliente['barbearia_slug'])
+            );
+            $payload = json_encode(['number' => $numero, 'text' => $mensagem],
+                JSON_UNESCAPED_UNICODE | JSON_THROW_ON_ERROR);
+            $url = $apiUrl . '/message/sendText/'
+                . rawurlencode('barber_' . $cliente['barbearia_slug']);
+            $ch = curl_init($url);
+            if ($ch === false) {
+                throw new RuntimeException('Falha ao iniciar envio HTTP.');
+            }
+            curl_setopt_array($ch, [
+                CURLOPT_POST => true,
+                CURLOPT_POSTFIELDS => $payload,
+                CURLOPT_RETURNTRANSFER => true,
+                CURLOPT_CONNECTTIMEOUT => 5,
+                CURLOPT_TIMEOUT => 20,
+                CURLOPT_HTTPHEADER => ['Content-Type: application/json', 'apikey: ' . $apiKey],
+            ]);
+            $resposta = curl_exec($ch);
+            $httpCode = (int)curl_getinfo($ch, CURLINFO_HTTP_CODE);
+            $erro = curl_error($ch);
+            curl_close($ch);
+            $interpretacao = interpretarRespostaEnvioRetorno($httpCode, $resposta, $erro);
+            $aceito = $interpretacao['confirmado'] === true;
+            if (!finalizarProcessamentoRetorno($db, $lembreteId, $aceito)) {
+                echo "ALERTA: lembrete {$lembreteId}: resultado nao gravado.\n";
+            } elseif ($aceito) {
+                $enviados++;
+                echo "Lembrete {$lembreteId}: aceito pela Evolution API.\n";
+            } else {
+                // Nao repetir automaticamente, inclusive em timeout (resultado incerto).
+                echo "Lembrete {$lembreteId}: {$interpretacao['resultado']}, sem reenvio automatico.\n";
+            }
+        } catch (Throwable $e) {
+            // Se o envio pode ter comecado, nao liberar automaticamente para repeticao.
+            finalizarProcessamentoRetorno($db, $lembreteId, false);
+            error_log('Lembrete retorno ' . $lembreteId . ': ' . $e->getMessage());
+            echo "Lembrete {$lembreteId}: falha tratada; sem reenvio automatico.\n";
+        }
     }
-
-    echo "----------------------------------\n";
+    echo "Elegiveis hoje: {$elegiveis}; aceitos pela API: {$enviados}.\n";
+} finally {
+    $db->query("SELECT RELEASE_LOCK('agenda_lembrete_retorno')")->closeCursor();
 }
-
-echo "\nTotal de clientes elegiveis: {$elegiveis}\n";
-echo "Modo: {$modo}\n";
-echo "Nenhum WhatsApp enviado.\n";

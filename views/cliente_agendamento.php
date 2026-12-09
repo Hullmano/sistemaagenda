@@ -53,7 +53,16 @@ $servicos_reais = $stmt->fetchAll();
                 <h5 class="m-0 fw-bold text-warning"><?php echo htmlspecialchars($barbearia_nome); ?></h5>
                 <small class="text-secondary text-xs">Agendamento Online Mobile</small>
             </div>
-            <span class="badge bg-success-subtle text-success px-2 py-1 rounded-pill fw-bold text-uppercase" style="font-size: 0.65rem;">Aberto</span>
+            <div class="d-flex align-items-center gap-2">
+                <a
+                    href="/agenda/<?= rawurlencode((string)$partes[0]) ?>/meu-perfil"
+                    class="btn btn-sm btn-outline-warning rounded-pill text-nowrap"
+                    style="font-size: 0.75rem;"
+                >
+                    <i class="bi bi-person-circle"></i>
+                    Meu Perfil
+                </a>
+            </div>
         </div>
     </header>
 

@@ -115,10 +115,12 @@ $slugBarbearia = $barbearia['slug'] ?? '';
     // poderá receber códigos OTP.
     $clienteTesteId = (int)($config['cliente_perfil_otp_cliente_teste_id'] ?? 0);
 
+    // Quando um cliente de teste estiver configurado,
+    // restringe o envio do OTP exclusivamente a ele.
+    // Valor 0 libera o acesso aos clientes cadastrados.
     if (
-        $clienteTesteId <= 0 ||
-        (int)$clienteId !== $clienteTesteId ||
-        $slugBarbearia !== 'newbarb'
+        $clienteTesteId > 0 &&
+        (int)$clienteId !== $clienteTesteId
     ) {
         $clienteId = false;
     }

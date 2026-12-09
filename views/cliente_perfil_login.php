@@ -84,6 +84,20 @@ $otpDisponivel = ($configPerfil['cliente_perfil_otp_ativo'] ?? false) === true;
 
 <body>
 <main>
+    <a
+        href="/agenda/<?= $slugBarbearia ?>"
+        style="
+            display: inline-flex;
+            align-items: center;
+            gap: 8px;
+            color: #FF9F43;
+            text-decoration: none;
+            font-size: 14px;
+            margin-bottom: 20px;
+        "
+    >
+        &#8592; Voltar ao agendamento
+    </a>
     <div class="card">
         <h1>Meu Perfil</h1>
 
