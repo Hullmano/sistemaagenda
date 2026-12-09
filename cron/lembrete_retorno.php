@@ -6,8 +6,7 @@ declare(strict_types=1);
 date_default_timezone_set('America/Sao_Paulo');
 
 require_once __DIR__ . '/../db.php';
-require_once __DIR__ . '/../helpers/calculo_retorno.php';
-require_once __DIR__ . '/../helpers/reserva_lembrete_retorno.php';
+require_once __DIR__ . '/../helpers/lembrete_retorno.php';
 require_once __DIR__ . '/../helpers/mensagem_retorno.php';
 require_once __DIR__ . '/../config.php';
 
@@ -15,6 +14,26 @@ $config = agendaConfig();
 $appUrl = rtrim($config['app_url'] ?? '', '/');
 
 $db = Database::getConnection();
+
+// Diagnostico e o modo padrao.
+$modo = getenv('LEMBRETE_RETORNO_MODO') === 'reserva'
+    ? 'reserva'
+    : 'diagnostico';
+
+// Reserva definitiva: somente via CLI e no banco local de testes.
+if ($modo === 'reserva') {
+    if (PHP_SAPI !== 'cli') {
+        exit("ERRO: reserva permitida somente via terminal.\n");
+    }
+
+    $bancoAtual = $db->query(
+        "SELECT DATABASE()"
+    )->fetchColumn();
+
+    if ($bancoAtual !== 'saas_barbearia_teste') {
+        exit("ERRO: reserva bloqueada fora do banco de testes.\n");
+    }
+}
 
 /**
  * Simula a reserva segura de um lembrete.
@@ -27,6 +46,17 @@ $hoje = (new DateTimeImmutable(
     'today',
     new DateTimeZone('America/Sao_Paulo')
 ))->format('Y-m-d');
+
+// Cancelamento automatico somente no modo reserva.
+// O diagnostico permanece sem alteracoes no banco.
+if ($modo === 'reserva') {
+
+    $cancelados = cancelarLembretesRetornoInvalidos($db);
+
+    echo "===== MANUTENCAO DOS LEMBRETES =====\n";
+    echo "Reservas invalidas canceladas: {$cancelados}\n";
+    echo "Nenhum WhatsApp enviado.\n\n";
+}
 
 // Nesta etapa, o cron funciona exclusivamente em diagnostico.
 // Nao altera o banco e nao envia mensagens.
@@ -152,13 +182,36 @@ foreach ($clientes as $cliente) {
         echo "Resultado: IGNORADO - {$motivo}\n";
     } else {
 
-        $reservaSimulada = simularReservaRetorno(
-            $db,
-            $cliente,
-            $previsao
-        );
+        $reservaAceita = false;
 
-        if (!$reservaSimulada) {
+        if ($modo === 'reserva') {
+
+            $reservaId = reservarLembreteRetorno(
+                $db,
+                $cliente['barbearia_id'],
+                $cliente['cliente_id']
+            );
+
+            if ($reservaId !== null) {
+                $reservaAceita = true;
+                echo "Reserva definitiva criada: ID {$reservaId}\n";
+                echo "Status: pendente\n";
+            }
+
+        } else {
+
+            $reservaAceita = simularReservaRetorno(
+                $db,
+                $cliente,
+                $previsao
+            );
+
+            if ($reservaAceita) {
+                echo "Reserva simulada com sucesso (ROLLBACK).\n";
+            }
+        }
+
+        if (!$reservaAceita) {
             echo "Resultado: IGNORADO - Reserva nao autorizada pelo banco\n";
             echo "----------------------------------\n";
             continue;
@@ -166,8 +219,7 @@ foreach ($clientes as $cliente) {
 
         $elegiveis++;
 
-        echo "Resultado: ELEGIVEL PARA ENVIO\n";
-        echo "Reserva simulada com sucesso (ROLLBACK).\n";
+        echo "Resultado: ELEGIVEL - {$modo}\n";
 
         $linkAgendamento = $appUrl
             . '/agenda/'
@@ -188,4 +240,5 @@ foreach ($clientes as $cliente) {
 }
 
 echo "\nTotal de clientes elegiveis: {$elegiveis}\n";
-echo "Modo diagnostico: nenhum WhatsApp enviado.\n";
+echo "Modo: {$modo}\n";
+echo "Nenhum WhatsApp enviado.\n";
