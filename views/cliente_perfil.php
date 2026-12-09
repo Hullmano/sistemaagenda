@@ -309,6 +309,22 @@ $dataNascimento = !empty($cliente['data_nascimento'])
 
 <body>
 <main>
+    <a
+        href="/agenda/<?= rawurlencode((string)$partes[0]) ?>"
+        style="
+            display: inline-flex;
+            align-items: center;
+            gap: 8px;
+            margin-bottom: 20px;
+            color: #FF9F43;
+            text-decoration: none;
+            font-size: 14px;
+            font-weight: 600;
+        "
+    >
+        &#8592; Voltar ao agendamento
+    </a>
+
     <header class="cabecalho">
         <div class="etiqueta">ÁREA DO CLIENTE</div>
 
@@ -411,8 +427,11 @@ $dataNascimento = !empty($cliente['data_nascimento'])
         <?php if (empty($proximosAgendamentos)): ?>
             <p class="subtitulo">Você não possui agendamentos futuros.</p>
         <?php else: ?>
-            <?php foreach ($proximosAgendamentos as $agendamento): ?>
-                <div class="item-agendamento">
+            <?php foreach ($atendimentosAnteriores as $indice => $agendamento): ?>
+                <div
+                    class="item-agendamento historico-item"
+                    <?= $indice >= 5 ? 'style="display:none;"' : '' ?>
+                >
                     <div class="item-topo">
                         <strong>
                             <?= htmlspecialchars(
@@ -475,6 +494,29 @@ $dataNascimento = !empty($cliente['data_nascimento'])
                     </div>
                 </div>
             <?php endforeach; ?>
+
+            <?php if (count($atendimentosAnteriores) > 5): ?>
+                <button
+                    type="button"
+                    id="btn-ver-historico"
+                    aria-expanded="false"
+                    style="
+                        width: 100%;
+                        margin-top: 18px;
+                        padding: 12px;
+                        background: transparent;
+                        color: #FF9F43;
+                        border: 1px solid #FF9F43;
+                        border-radius: 10px;
+                        font-size: 14px;
+                        font-weight: 600;
+                        cursor: pointer;
+                    "
+                >
+                    Ver mais
+                </button>
+            <?php endif; ?>
+
         <?php endif; ?>
     </section>
 
@@ -533,6 +575,33 @@ $dataNascimento = !empty($cliente['data_nascimento'])
             checkboxLembrete.disabled = false;
         }
     });
+
+    // Expandir e recolher histórico de atendimentos.
+    const btnVerHistorico = document.getElementById('btn-ver-historico');
+
+    if (btnVerHistorico) {
+        const itensHistorico = document.querySelectorAll('.historico-item');
+        let historicoExpandido = false;
+
+        btnVerHistorico.addEventListener('click', function () {
+            historicoExpandido = !historicoExpandido;
+
+            itensHistorico.forEach(function (item, indice) {
+                if (indice >= 5) {
+                    item.style.display = historicoExpandido ? '' : 'none';
+                }
+            });
+
+            btnVerHistorico.textContent = historicoExpandido
+                ? 'Ver menos'
+                : 'Ver mais';
+
+            btnVerHistorico.setAttribute(
+                'aria-expanded',
+                String(historicoExpandido)
+            );
+        });
+    }
 </script>
 </body>
 </html>
