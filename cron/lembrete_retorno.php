@@ -30,8 +30,10 @@ $apiKey = trim((string)($config['evolution_api_key'] ?? ''));
 // Durante o piloto, configurar LEMBRETE_RETORNO_CLIENTE_TESTE_ID=11.
 // Ausencia da variavel NUNCA libera envios em massa.
 $clienteTesteId = (int)(getenv('LEMBRETE_RETORNO_CLIENTE_TESTE_ID') ?: 0);
+$envioGeral = getenv('LEMBRETE_RETORNO_TODOS') === '1';
+
 if ($modo === 'envio') {
-    if ($clienteTesteId <= 0) {
+    if (!$envioGeral && $clienteTesteId <= 0) {
         exit("Envio bloqueado: defina LEMBRETE_RETORNO_CLIENTE_TESTE_ID.\n");
     }
     if (parse_url($appUrl, PHP_URL_SCHEME) !== 'https' ||
@@ -94,7 +96,11 @@ try {
     foreach ($clientes as $cliente) {
         $barbeariaId = (int)$cliente['barbearia_id'];
         $clienteId = (int)$cliente['cliente_id'];
-        if ($modo === 'envio' && $clienteId !== $clienteTesteId) {
+        if (
+            $modo === 'envio' &&
+            !$envioGeral &&
+            $clienteId !== $clienteTesteId
+        ) {
             continue;
         }
 
