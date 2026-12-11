@@ -489,14 +489,14 @@ if ($usuario['nivel'] === 'barbeiro') {
                             title="Gerenciar barbeiros"
                             aria-label="Gerenciar barbeiros">
                                 <i class="fa-solid fa-user-group"></i>
-                            </a>
-                        <a href="/agenda/<?php echo $slug_filtrado; ?>/admin/servicos" class="btn btn-sm btn-dark border-secondary text-white rounded-3 p-2 text-decoration-none d-flex align-items-center" title="Catálogo de Serviços">
-                            <i class="fa-solid fa-tags"></i>
                         </a>
                         <a href="/agenda/<?php echo $slug_filtrado; ?>/admin/horarios" class="btn btn-sm btn-dark border-secondary text-white rounded-3 p-2 text-decoration-none d-flex align-items-center" title="Horários de Trabalho">
                             <i class="fa-solid fa-clock"></i>
                         </a>
                     <?php endif; ?>
+                     <a href="/agenda/<?php echo $slug_filtrado; ?>/admin/servicos" class="btn btn-sm btn-dark border-secondary text-white rounded-3 p-2 text-decoration-none d-flex align-items-center" title="Catálogo de Serviços">
+                            <i class="fa-solid fa-tags"></i>
+                    </a>
                     <button class="btn btn-sm btn-dark border-secondary text-white rounded-3 p-2" onclick="window.location.reload();" title="Atualizar Lista">
                         <i class="fa-solid fa-arrows-rotate"></i>
                     </button>

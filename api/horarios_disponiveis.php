@@ -156,12 +156,12 @@ try {
             ON b.id = s.barbearia_id
         WHERE s.id = ?
         AND s.barbearia_id = ?
-        AND s.ativo = 1
+        AND (s.ativo = 1 OR ? > 0)
         AND b.ativo = 1
         LIMIT 1
     ");
 
-    $stmt->execute([$servico_id, $barbearia_id]);
+    $stmt->execute([$servico_id, $barbearia_id, $ignorar_agendamento_id]);
     $servico = $stmt->fetch();
 
     if (!$servico) {

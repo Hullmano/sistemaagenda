@@ -148,7 +148,7 @@ if ($barbearia) {
         }
 
         // Áreas restritas ao proprietário.
-        $rotas_dono = ['servicos', 'horarios', 'whatsapp', 'financeiro', 'clientes'];
+        $rotas_dono = ['horarios', 'whatsapp', 'financeiro', 'clientes'];
 
         if (
             in_array($sub_acao, $rotas_dono, true) &&
