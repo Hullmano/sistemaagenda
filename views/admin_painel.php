@@ -77,6 +77,52 @@ $stmt->execute([
 
 $servicosAdicionais = $stmt->fetchAll(PDO::FETCH_ASSOC);
 
+// Profissionais disponíveis para novos agendamentos.
+$profissionaisAgendamento = [];
+
+if ($usuario['nivel'] === 'dono') {
+
+    $stmt = $db->prepare("
+        SELECT id, nome
+        FROM usuarios
+        WHERE barbearia_id = ?
+          AND ativo = 1
+          AND nivel IN ('dono', 'barbeiro')
+        ORDER BY nome ASC
+    ");
+
+    $stmt->execute([
+        (int)$usuario['barbearia_id']
+    ]);
+
+    $profissionaisAgendamento =
+        $stmt->fetchAll(PDO::FETCH_ASSOC);
+
+} else {
+
+    $profissionaisAgendamento = [
+        [
+            'id' => $usuario['id'],
+            'nome' => $usuario['nome']
+        ]
+    ];
+}
+
+$hojeNovoAgendamento = new DateTimeImmutable(
+    'today',
+    new DateTimeZone('America/Sao_Paulo')
+);
+
+$minNovoAgendamento = $hojeNovoAgendamento->format('Y-m-d');
+
+$maxNovoAgendamento = $hojeNovoAgendamento
+    ->modify('+29 days')
+    ->format('Y-m-d');
+
+$dataNovoAgendamento = (
+    $data_selecionada >= $minNovoAgendamento &&
+    $data_selecionada <= $maxNovoAgendamento
+) ? $data_selecionada : $minNovoAgendamento;
 
 // Carrega os itens das comandas exibidas no painel.
 $itensPorComanda = [];
@@ -373,6 +419,19 @@ if ($usuario['nivel'] === 'barbeiro') {
 
     <!-- Container Otimizado para o Celular do Barbeiro -->
     <main class="container py-4" style="max-width: 480px;">
+
+        <div class="d-grid mb-3">
+            <button
+                type="button"
+                class="btn fw-bold py-2 rounded-3"
+                style="background-color: #FF9F43; color: #0B0F19; font-size: 0.95rem;"
+                data-bs-toggle="modal"
+                data-bs-target="#modalNovoAgendamento"
+            >
+                <i class="fa-solid fa-calendar-plus me-2"></i>
+                Novo agendamento
+            </button>
+        </div>
         
         <!-- Cabeçalho Dinâmico Com Navegação de Datas -->
         <div class="card p-3 mb-4 shadow-sm border border-secondary" style="background-color: var(--bg-card); --bs-border-opacity: .15; border-radius: 16px;">
@@ -382,7 +441,25 @@ if ($usuario['nivel'] === 'barbeiro') {
                     <!-- O id="filtro-data-painel" é monitorado pelo JavaScript abaixo -->
                     <input type="date" id="filtro-data-painel" class="form-control input-custom py-2 fw-bold text-warning" value="<?php echo $data_selecionada; ?>" style="background-color: var(--bg-main) !important; border: 1px solid var(--border-color) !important; color: #FF9F43 !important; border-radius: 10px; font-size: 0.9rem;">
                 </div>
-                <div class="col-12 d-flex flex-wrap justify-content-end gap-2 mt-2">
+                <!-- Botão para mostrar e ocultar atalhos -->
+                <div class="col-12 d-flex justify-content-end">
+                    <button
+                        type="button"
+                        class="btn btn-sm text-light"
+                        data-bs-toggle="collapse"
+                        data-bs-target="#atalhosPainelCollapse"
+                        aria-expanded="false"
+                        aria-controls="atalhosPainelCollapse"
+                        id="btnToggleAtalhos"
+                    >
+                        Mostrar atalhos
+                        <i class="fa-solid fa-chevron-down ms-1"></i>
+                    </button>
+                </div>
+
+                <!-- Menu de atalhos recolhido por padrão -->
+                <div class="col-12 collapse" id="atalhosPainelCollapse">
+                    <div class="d-flex flex-wrap justify-content-end gap-2">
                     <?php if ($usuario['nivel'] === 'dono'): ?>
                         <a
                             href="/agenda/<?= rawurlencode($slug_filtrado) ?>/admin/financeiro"
@@ -428,10 +505,10 @@ if ($usuario['nivel'] === 'barbeiro') {
                             <i class="fa-brands fa-whatsapp fs-6"></i>
                         </a>
                     <?php endif; ?>
+                    </div>
                 </div>
             </div>
         </div>
-
 
         <!-- Dashboard Cards (Estilo FinTech) -->
         <div class="row g-3 mb-4">
@@ -710,7 +787,184 @@ if ($usuario['nivel'] === 'barbeiro') {
                 <?php endforeach; ?>
             <?php endif; ?>
         </div>
-        
+        <!-- Modal de Novo Agendamento -->
+        <div class="modal fade" id="modalNovoAgendamento"
+            tabindex="-1" aria-hidden="true"
+            aria-labelledby="tituloNovoAgendamento">
+
+            <div class="modal-dialog modal-dialog-centered modal-dialog-scrollable mx-auto px-3"
+                style="max-width: 440px;">
+
+                <div class="modal-content"
+                    data-bs-theme="dark"
+                    style="background-color: var(--bg-card);
+                            border: 1px solid var(--border-color);
+                            border-radius: 20px;">
+
+                    <div class="modal-header border-0">
+                        <h5 class="modal-title fw-bold text-warning"
+                            id="tituloNovoAgendamento">
+                            <i class="fa-solid fa-calendar-plus me-2"></i>
+                            Novo agendamento
+                        </h5>
+
+                        <button type="button"
+                                class="btn-close btn-close-white"
+                                data-bs-dismiss="modal"
+                                aria-label="Fechar">
+                        </button>
+                    </div>
+
+                    <form id="formNovoAgendamento">
+
+                        <div class="modal-body pt-0">
+
+                            <div class="mb-3">
+                                <label for="novo-whatsapp" class="form-label">
+                                    WhatsApp do cliente
+                                </label>
+
+                                <input type="tel"
+                                    id="novo-whatsapp"
+                                    class="form-control"
+                                    placeholder="DDD + número"
+                                    maxlength="20"
+                                    required>
+                            </div>
+
+                            <div class="mb-3">
+                                <label for="novo-nome" class="form-label">
+                                    Nome do cliente
+                                </label>
+
+                                <input type="text"
+                                    id="novo-nome"
+                                    class="form-control"
+                                    maxlength="100"
+                                    required>
+                            </div>
+
+                            <div class="mb-3">
+                                <label for="novo-servico" class="form-label">
+                                    Serviço
+                                </label>
+
+                                <select id="novo-servico"
+                                        class="form-select"
+                                        required>
+
+                                    <option value="">Selecione o serviço</option>
+
+                                    <?php foreach ($servicosAdicionais as $servico): ?>
+
+                                        <option value="<?= (int)$servico['id'] ?>">
+
+                                            <?= htmlspecialchars(
+                                                $servico['nome'],
+                                                ENT_QUOTES,
+                                                'UTF-8'
+                                            ) ?>
+
+                                            - R$ <?= number_format(
+                                                (float)$servico['preco'],
+                                                2, ',', '.'
+                                            ) ?>
+
+                                        </option>
+
+                                    <?php endforeach; ?>
+
+                                </select>
+                            </div>
+
+                            <div class="mb-3">
+                                <label for="novo-profissional" class="form-label">
+                                    Profissional
+                                </label>
+
+                                <select id="novo-profissional"
+                                        class="form-select"
+                                        required
+                                        <?= $usuario['nivel'] === 'barbeiro'
+                                            ? 'disabled' : '' ?>>
+
+                                    <?php foreach ($profissionaisAgendamento as $profissional): ?>
+
+                                        <option value="<?= (int)$profissional['id'] ?>">
+
+                                            <?= htmlspecialchars(
+                                                $profissional['nome'],
+                                                ENT_QUOTES,
+                                                'UTF-8'
+                                            ) ?>
+
+                                        </option>
+
+                                    <?php endforeach; ?>
+
+                                </select>
+                            </div>
+
+                            <div class="mb-3">
+                                <label for="novo-data" class="form-label">
+                                    Data
+                                </label>
+
+                                <input type="date"
+                                    id="novo-data"
+                                    class="form-control"
+                                    value="<?= $dataNovoAgendamento ?>"
+                                    min="<?= $minNovoAgendamento ?>"
+                                    max="<?= $maxNovoAgendamento ?>"
+                                    required>
+                            </div>
+
+                            <div class="mb-3">
+                                <label for="novo-horario" class="form-label">
+                                    Horário disponível
+                                </label>
+
+                                <select id="novo-horario"
+                                        class="form-select"
+                                        required
+                                        disabled>
+
+                                    <option value="">
+                                        Selecione o serviço primeiro
+                                    </option>
+
+                                </select>
+                            </div>
+
+                            <div id="novo-agendamento-erro"
+                                class="alert alert-danger d-none"
+                                role="alert">
+                            </div>
+
+                        </div>
+
+                        <div class="modal-footer border-0">
+
+                            <button type="button"
+                                    class="btn btn-secondary"
+                                    data-bs-dismiss="modal">
+                                Cancelar
+                            </button>
+
+                            <button type="submit"
+                                    id="btnNovoAgendamento"
+                                    class="btn btn-warning fw-bold"
+                                    disabled>
+                                Confirmar
+                            </button>
+
+                        </div>
+
+                    </form>
+
+                </div>
+            </div>
+        </div>
         <!-- Modal de Reagendamento -->
         <div class="modal fade" id="modalReagendar" tabindex="-1" aria-hidden="true">
             <div class="modal-dialog modal-dialog-centered mx-auto px-3" style="max-width: 400px;">
@@ -1457,6 +1711,245 @@ if ($usuario['nivel'] === 'barbeiro') {
 
     });
     </script>
+    <script>
+        document.addEventListener('DOMContentLoaded', function () {
 
+            const modal = document.getElementById('modalNovoAgendamento');
+            const form = document.getElementById('formNovoAgendamento');
+
+            const telefone = document.getElementById('novo-whatsapp');
+            const nome = document.getElementById('novo-nome');
+            const servico = document.getElementById('novo-servico');
+            const profissional = document.getElementById('novo-profissional');
+            const data = document.getElementById('novo-data');
+            const horario = document.getElementById('novo-horario');
+
+            const botao = document.getElementById('btnNovoAgendamento');
+            const erro = document.getElementById('novo-agendamento-erro');
+
+            const barbeariaId = <?= (int)$usuario['barbearia_id'] ?>;
+
+            let consultaAtual = 0;
+            let processando = false;
+
+            function exibirErro(mensagem) {
+                erro.textContent = mensagem;
+                erro.classList.remove('d-none');
+            }
+
+            function limparErro() {
+                erro.textContent = '';
+                erro.classList.add('d-none');
+            }
+
+            async function carregarHorarios() {
+
+                if (processando) return;
+
+                const consulta = ++consultaAtual;
+
+                limparErro();
+
+                horario.disabled = true;
+                botao.disabled = true;
+
+                horario.innerHTML =
+                    '<option value="">Selecione o serviço</option>';
+
+                if (!servico.value || !profissional.value || !data.value) {
+                    return;
+                }
+
+                if (!data.checkValidity()) {
+                    exibirErro('Selecione uma data válida.');
+                    return;
+                }
+
+                horario.innerHTML =
+                    '<option value="">Carregando horários...</option>';
+
+                const parametros = new URLSearchParams({
+                    barbearia_id: barbeariaId,
+                    servico_id: servico.value,
+                    usuario_id: profissional.value,
+                    data: data.value
+                });
+
+                try {
+
+                    const resposta = await fetch(
+                        '/agenda/api/horarios_disponiveis.php?' + parametros,
+                        { cache: 'no-store' }
+                    );
+
+                    const resultado = await resposta.json();
+
+                    if (consulta !== consultaAtual) return;
+
+                    if (!resposta.ok || !resultado.sucesso) {
+                        throw new Error(
+                            resultado.erro || 'Erro ao consultar horários.'
+                        );
+                    }
+
+                    horario.innerHTML = '';
+
+                    if (!resultado.horarios.length) {
+                        horario.add(new Option(
+                            'Nenhum horário disponível', ''
+                        ));
+                        return;
+                    }
+
+                    horario.add(new Option('Selecione o horário', ''));
+
+                    resultado.horarios.forEach(function (hora) {
+                        horario.add(new Option(hora, hora));
+                    });
+
+                    horario.disabled = false;
+
+                } catch (e) {
+
+                    if (consulta !== consultaAtual) return;
+
+                    horario.innerHTML =
+                        '<option value="">Horários indisponíveis</option>';
+
+                    exibirErro(e.message);
+
+                }
+            }
+
+            servico.addEventListener('change', carregarHorarios);
+            profissional.addEventListener('change', carregarHorarios);
+            data.addEventListener('change', carregarHorarios);
+
+            horario.addEventListener('change', function () {
+                botao.disabled = !horario.value || processando;
+            });
+
+            modal.addEventListener('show.bs.modal', function () {
+                carregarHorarios();
+            });
+
+            modal.addEventListener('hide.bs.modal', function (evento) {
+                if (processando) {
+                    evento.preventDefault();
+                }
+            });
+
+            form.addEventListener('submit', async function (evento) {
+
+                evento.preventDefault();
+
+                if (processando || horario.disabled || !horario.value) {
+                    return;
+                }
+
+                limparErro();
+
+                const dados = {
+                    origem: 'painel',
+                    csrf_token: csrfToken,
+                    barbearia_id: barbeariaId,
+                    usuario_id: Number(profissional.value),
+                    servico_id: Number(servico.value),
+                    data: data.value,
+                    horario: horario.value,
+                    nome: nome.value.trim(),
+                    whatsapp: telefone.value.trim()
+                };
+
+                processando = true;
+                botao.disabled = true;
+                botao.textContent = 'Agendando...';
+
+                const campos = [
+                    telefone, nome, servico,
+                    profissional, data, horario
+                ];
+
+                const estados = campos.map(campo => campo.disabled);
+
+                campos.forEach(campo => campo.disabled = true);
+
+                let sucesso = false;
+                let mensagemErro = '';
+
+                try {
+
+                    const resposta = await fetch(
+                        '/agenda/api/criar_agendamento.php',
+                        {
+                            method: 'POST',
+                            headers: {
+                                'Content-Type': 'application/json'
+                            },
+                            body: JSON.stringify(dados)
+                        }
+                    );
+
+                    const resultado = await resposta.json();
+
+                    if (!resposta.ok || !resultado.sucesso) {
+                        throw new Error(
+                            resultado.erro || 'Não foi possível agendar.'
+                        );
+                    }
+
+                    sucesso = true;
+
+                    const destino = new URL(window.location.href);
+                    destino.searchParams.set('data', dados.data);
+
+                    window.location.href = destino.toString();
+
+                } catch (e) {
+
+                    mensagemErro = e.message ||
+                        'Erro de comunicação. Confira a agenda antes de tentar novamente.';
+
+                } finally {
+
+                    if (!sucesso) {
+
+                        processando = false;
+
+                        campos.forEach(function (campo, indice) {
+                            campo.disabled = estados[indice];
+                        });
+
+                        botao.textContent = 'Confirmar';
+
+                        await carregarHorarios();
+
+                        exibirErro(mensagemErro);
+                    }
+                }
+            });
+
+        });
+    </script>
+    <script>
+        document.addEventListener('DOMContentLoaded', function () {
+
+            const areaAtalhos = document.getElementById('atalhosPainelCollapse');
+            const btnToggleAtalhos = document.getElementById('btnToggleAtalhos');
+
+            if (!areaAtalhos || !btnToggleAtalhos) return;
+
+            areaAtalhos.addEventListener('show.bs.collapse', function () {
+                btnToggleAtalhos.innerHTML =
+                    'Ocultar atalhos <i class="fa-solid fa-chevron-up ms-1"></i>';
+            });
+
+            areaAtalhos.addEventListener('hide.bs.collapse', function () {
+                btnToggleAtalhos.innerHTML =
+                    'Mostrar atalhos <i class="fa-solid fa-chevron-down ms-1"></i>';
+            });
+
+        });
+    </script>
 </body>
 </html>

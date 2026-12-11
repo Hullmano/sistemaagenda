@@ -4,7 +4,14 @@
 date_default_timezone_set('America/Sao_Paulo');
 
 
-function obterHorariosLivres( $db, $barbearia_id, $data_desejada, $duracao_servico_minutos, $ignorar_agendamento_id = 0) {
+function obterHorariosLivres(
+    $db,
+    $barbearia_id,
+    $data_desejada,
+    $duracao_servico_minutos,
+    $ignorar_agendamento_id = 0,
+    $usuario_id = 0
+) {
     $fuso = new DateTimeZone('America/Sao_Paulo');
     $hoje = new DateTimeImmutable('today', $fuso);
     $data = DateTimeImmutable::createFromFormat('!Y-m-d', $data_desejada, $fuso);
@@ -32,6 +39,19 @@ function obterHorariosLivres( $db, $barbearia_id, $data_desejada, $duracao_servi
     }
 
     // 3. Buscar os agendamentos já existentes/ocupados para este dia (que não estejam cancelados)
+    $filtro_profissional = '';
+
+    $parametros = [
+        $barbearia_id,
+        $data_desejada,
+        (int)$ignorar_agendamento_id
+    ];
+
+    if ((int)$usuario_id > 0) {
+        $filtro_profissional = ' AND usuario_id = ?';
+        $parametros[] = (int)$usuario_id;
+    }
+
     $stmt = $db->prepare("
         SELECT horario_inicio, horario_fim
         FROM agendamentos
@@ -39,10 +59,12 @@ function obterHorariosLivres( $db, $barbearia_id, $data_desejada, $duracao_servi
         AND data_agendamento = ?
         AND status != 'cancelado'
         AND id != ?
+        $filtro_profissional
         ORDER BY horario_inicio ASC
     ");
 
-    $stmt->execute([$barbearia_id, $data_desejada, (int) $ignorar_agendamento_id]);
+    $stmt->execute($parametros);
+
     $agendamentos_ocupados = $stmt->fetchAll();
 
     // 4. Gerar a grade de horários possíveis do dia (de 15 em 15 minutos)

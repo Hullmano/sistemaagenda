@@ -6,6 +6,7 @@ require_once '../db.php';
 require_once '../helpers/agenda.php';
 require_once '../helpers/telefone.php';
 require_once __DIR__ . '/../helpers/token_consulta.php';
+require_once __DIR__ . '/../helpers/auth.php';
 
 // Permite apenas requisições POST
 if ($_SERVER['REQUEST_METHOD'] !== 'POST') {
@@ -17,7 +18,53 @@ if ($_SERVER['REQUEST_METHOD'] !== 'POST') {
 // Captura os dados enviados via JSON pelo JavaScript
 $dados = json_decode(file_get_contents('php://input'), true);
 
+if (!is_array($dados)) {
+    http_response_code(400);
+    echo json_encode(['erro' => 'Dados inválidos.']);
+    exit;
+}
+
+$agendamento_painel = ($dados['origem'] ?? '') === 'painel';
+$usuario_admin = null;
+$profissional_id = 0;
+
+if ($agendamento_painel) {
+
+    $usuario_admin = usuarioLogado();
+
+    if (!$usuario_admin) {
+        http_response_code(401);
+        echo json_encode(['erro' => 'Faça login para continuar.']);
+        exit;
+    }
+
+    $csrf = $dados['csrf_token'] ?? null;
+
+    if (!is_string($csrf) || !validarTokenCsrf($csrf)) {
+        http_response_code(403);
+        echo json_encode(['erro' => 'Token de segurança inválido.']);
+        exit;
+    }
+
+    // O barbeiro agenda exclusivamente para si próprio.
+    if ($usuario_admin['nivel'] === 'barbeiro') {
+        $profissional_id = (int)$usuario_admin['id'];
+    } else {
+        // O proprietário pode escolher o profissional.
+        $profissional_id = (int)($dados['usuario_id'] ?? 0);
+    }
+
+    if ($profissional_id <= 0) {
+        http_response_code(400);
+        echo json_encode(['erro' => 'Selecione um profissional.']);
+        exit;
+    }
+}
+
 $barbearia_id     = isset($dados['barbearia_id']) ? (int)$dados['barbearia_id'] : 0;
+if ($agendamento_painel) {
+    $barbearia_id = (int)$usuario_admin['barbearia_id'];
+}
 $servico_id       = isset($dados['servico_id']) ? (int)$dados['servico_id'] : 0;
 $data_agendamento = isset($dados['data']) ? trim($dados['data']) : '';
 $horario_inicio   = isset($dados['horario']) ? trim($dados['horario']) : '';
@@ -61,6 +108,7 @@ if ($data_nascimento !== '') {
 
 // Preferência opcional para convites de retorno pelo WhatsApp.
 $autorizarLembreteRetorno =
+    !$agendamento_painel &&
     isset($dados['autorizar_lembrete_retorno']) &&
     $dados['autorizar_lembrete_retorno'] === true;
 
@@ -131,6 +179,27 @@ try {
         throw new Exception('Barbearia não encontrada.');
     }
     // O bloqueio permanece ativo até COMMIT ou ROLLBACK.
+    if ($agendamento_painel) {
+
+    $stmt = $db->prepare("
+        SELECT id
+        FROM usuarios
+        WHERE id = ?
+          AND barbearia_id = ?
+          AND nivel IN ('barbeiro', 'dono')
+          AND ativo = 1
+        LIMIT 1
+    ");
+
+    $stmt->execute([
+        $profissional_id,
+        $barbearia_id
+    ]);
+
+    if (!$stmt->fetchColumn()) {
+        throw new Exception('Profissional não disponível.');
+    }
+}
 
     // 2. Busca dados do serviço (Preço e Duração)
     $stmt = $db->prepare("SELECT nome, duracao_minutos, preco FROM servicos WHERE id = ? AND barbearia_id = ? AND ativo = 1 LIMIT 1");
@@ -156,7 +225,14 @@ try {
     $horario_inicio_formatado = date('H:i:s', $timestamp_inicio);
 
     // 4. Validação de segurança de última hora (Double-Check): O horário ainda está livre?
-    $horarios_livres = obterHorariosLivres($db, $barbearia_id, $data_agendamento, (int)$servico['duracao_minutos']);
+    $horarios_livres = obterHorariosLivres(
+        $db,
+        $barbearia_id,
+        $data_agendamento,
+        (int)$servico['duracao_minutos'],
+        0,
+        $profissional_id
+    );
     if (!in_array(date('H:i', $timestamp_inicio), $horarios_livres)) {
         throw new Exception('Infelizmente, este horário foi reservado por outro cliente há poucos segundos. Por favor, escolha outro.');
     }
@@ -195,30 +271,37 @@ try {
         $cliente_id = (int)$db->lastInsertId();
     }
 
-    // 6. Seleciona um barbeiro da barbearia.
-    // Temporariamente, enquanto não houver escolha do profissional pelo cliente.
-    $stmt = $db->prepare("
-        SELECT id
-        FROM usuarios
-        WHERE barbearia_id = ?
-        AND nivel IN ('barbeiro', 'dono')
-        AND ativo = 1
-        ORDER BY
-        CASE WHEN nivel = 'barbeiro' THEN 0 ELSE 1 END,
-        id ASC
-        LIMIT 1
-    ");
+    // 6. Define o profissional responsável pelo atendimento.
+    if ($agendamento_painel) {
 
-    $stmt->execute([$barbearia_id]);
-    $barbeiro = $stmt->fetch();
+        $usuario_id = $profissional_id;
 
-    if (!$barbeiro) {
-        throw new Exception(
-            'Esta barbearia ainda não possui um barbeiro cadastrado.'
-        );
+    } else {
+
+        // Mantém o comportamento original do agendamento público.
+        $stmt = $db->prepare("
+            SELECT id
+            FROM usuarios
+            WHERE barbearia_id = ?
+            AND nivel IN ('barbeiro', 'dono')
+            AND ativo = 1
+            ORDER BY
+                CASE WHEN nivel = 'barbeiro' THEN 0 ELSE 1 END,
+                id ASC
+            LIMIT 1
+        ");
+
+        $stmt->execute([$barbearia_id]);
+        $barbeiro = $stmt->fetch();
+
+        if (!$barbeiro) {
+            throw new Exception(
+                'Esta barbearia ainda não possui um barbeiro cadastrado.'
+            );
+        }
+
+        $usuario_id = (int)$barbeiro['id'];
     }
-
-    $usuario_id = (int) $barbeiro['id'];
 
     // 7. Salva o agendamento com o nome informado pelo cliente
     // Gera um token exclusivo e seguro para consulta do agendamento.

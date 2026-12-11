@@ -17,6 +17,56 @@ $servico_id = isset($_GET['servico_id']) ? (int)$_GET['servico_id'] : 0;
 
 $ignorar_agendamento_id = 0;
 
+$usuario_id = 0;
+
+// Consulta individual pelo painel administrativo.
+if (isset($_GET['usuario_id'])) {
+
+    $usuario = usuarioLogado();
+
+    if (!$usuario) {
+        http_response_code(401);
+        echo json_encode(['erro' => 'Faça login.']);
+        exit;
+    }
+
+    $usuario_id = (int)$_GET['usuario_id'];
+
+    if (
+        $usuario_id <= 0 ||
+        isset($_GET['agendamento_id']) ||
+        (int)$usuario['barbearia_id'] !== $barbearia_id ||
+        (
+            $usuario['nivel'] === 'barbeiro' &&
+            (int)$usuario['id'] !== $usuario_id
+        )
+    ) {
+        http_response_code(403);
+        echo json_encode(['erro' => 'Profissional não autorizado.']);
+        exit;
+    }
+
+    $db = Database::getConnection();
+
+    $stmt = $db->prepare("
+        SELECT id
+        FROM usuarios
+        WHERE id = ?
+          AND barbearia_id = ?
+          AND nivel IN ('dono', 'barbeiro')
+          AND ativo = 1
+        LIMIT 1
+    ");
+
+    $stmt->execute([$usuario_id, $barbearia_id]);
+
+    if (!$stmt->fetchColumn()) {
+        http_response_code(404);
+        echo json_encode(['erro' => 'Profissional indisponível.']);
+        exit;
+    }
+}
+
 if (isset($_GET['agendamento_id'])) {
 
     $agendamento_id = filter_var(
@@ -122,7 +172,14 @@ try {
 
     // 4. Executa o nosso algoritmo que já corrigimos contra colisões
     $duracao_minutos = (int)$servico['duracao_minutos'];
-    $horarios_livres = obterHorariosLivres($db, $barbearia_id, $data_desejada, $duracao_minutos, $ignorar_agendamento_id);
+    $horarios_livres = obterHorariosLivres(
+        $db,
+        $barbearia_id,
+        $data_desejada,
+        $duracao_minutos,
+        $ignorar_agendamento_id,
+        $usuario_id
+    );
 
     // 5. Devolve a resposta de sucesso em JSON
     echo json_encode([
