@@ -8,6 +8,7 @@ require_once __DIR__ . '/../db.php';
 require_once __DIR__ . '/../helpers/agenda.php';
 require_once __DIR__ . '/../helpers/token_consulta.php';
 require_once __DIR__ . '/../config.php';
+require_once __DIR__ . '/../helpers/mensagens_whatsapp.php';
 
 $config = agendaConfig();
 
@@ -55,6 +56,7 @@ try {
             c.whatsapp AS cliente_whats,
             b.nome AS barbearia_nome,
             b.slug AS barbearia_slug,
+            b.mensagem_lembrete,
             b.antecedencia_cancelamento_minutos,
             a.data_agendamento,
             a.horario_inicio
@@ -233,14 +235,16 @@ try {
             $diaAtendimento = 'no dia ' . $dataAtendimento->format('d/m/Y');
         }
 
-        // Montar mensagem do WhatsApp
-        $mensagem =
-            "Olá, *{$ag['cliente_nome']}*! ✂️\n\n" .
-            "Lembrando do seu horário na *{$ag['barbearia_nome']}*:\n\n" .
-            "📅 {$diaAtendimento} às *{$horario}*\n" .
-            "⏰ Cancelamento até *{$horarioLimite}*.\n\n" .
-            "🔗 Consulte ou cancele:\n" .
-            $linkConsulta;
+        // Monta o lembrete padrão ou personalizado.
+        $mensagem = montarMensagemLembreteWhatsapp(
+            $ag['mensagem_lembrete'] ?? null,
+            (string)$ag['cliente_nome'],
+            (string)$ag['barbearia_nome'],
+            $diaAtendimento,
+            $horario,
+            $horarioLimite,
+            $linkConsulta
+        );
 
         // Confirma novamente que o agendamento continua ativo.
         $stmtStatus = $db->prepare("

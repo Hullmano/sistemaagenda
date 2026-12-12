@@ -1,4 +1,3 @@
-
 <?php
 // cron/confirmacao_whatsapp.php
 // Confirmacao automatica de agendamentos pelo WhatsApp.
@@ -10,6 +9,7 @@ require_once __DIR__ . '/../db.php';
 require_once __DIR__ . '/../config.php';
 require_once __DIR__ . '/../helpers/token_consulta.php';
 require_once __DIR__ . '/../helpers/telefone.php';
+require_once __DIR__ . '/../helpers/mensagens_whatsapp.php';
 
 $db = null;
 $bloqueioObtido = false;
@@ -110,8 +110,8 @@ try {
                 a.data_agendamento,
                 a.horario_inicio,
                 b.nome AS barbearia_nome,
-                b.slug AS barbearia_slug
-
+                b.slug AS barbearia_slug,
+                b.mensagem_confirmacao
             FROM agendamentos a
 
             JOIN clientes c
@@ -213,14 +213,15 @@ try {
                     5
                 );
 
-                // 5. Prepara a mensagem.
-                $mensagem =
-                    "Olá, *{$ag['cliente_nome']}*! ✂️\n\n" .
-                    "Seu agendamento na *{$ag['barbearia_nome']}* " .
-                    "foi confirmado! ✅\n\n" .
-                    "📅 {$dataFormatada} às *{$horario}*\n\n" .
-                    "🔗 Consulte ou cancele:\n" .
-                    $linkConsulta;
+                // 5. Prepara a mensagem padrão ou personalizada.
+                $mensagem = montarMensagemConfirmacaoWhatsapp(
+                    $ag['mensagem_confirmacao'] ?? null,
+                    (string)$ag['cliente_nome'],
+                    (string)$ag['barbearia_nome'],
+                    $dataFormatada,
+                    $horario,
+                    $linkConsulta
+                );
 
                 // 6. Identifica a instancia da barbearia.
                 $instancia = 'barber_' . $ag['barbearia_slug'];

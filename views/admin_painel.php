@@ -497,6 +497,12 @@ if ($usuario['nivel'] === 'barbeiro') {
                      <a href="/agenda/<?php echo $slug_filtrado; ?>/admin/servicos" class="btn btn-sm btn-dark border-secondary text-white rounded-3 p-2 text-decoration-none d-flex align-items-center" title="Catálogo de Serviços">
                             <i class="fa-solid fa-tags"></i>
                     </a>
+                    <a href="/agenda/<?= rawurlencode($slug_filtrado) ?>/admin/mensagens"
+                        class="btn btn-sm btn-dark border-secondary text-white rounded-3 p-2 text-decoration-none d-flex align-items-center"
+                        title="Mensagens automáticas"
+                        aria-label="Personalizar mensagens automáticas">
+                            <i class="fa-solid fa-comment-dots"></i>
+                        </a>
                     <button class="btn btn-sm btn-dark border-secondary text-white rounded-3 p-2" onclick="window.location.reload();" title="Atualizar Lista">
                         <i class="fa-solid fa-arrows-rotate"></i>
                     </button>

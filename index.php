@@ -225,6 +225,8 @@ if ($barbearia) {
 
         if ($sub_acao === 'servicos') {
             include __DIR__ . '/views/admin_servicos.php';
+        } elseif ($sub_acao === 'mensagens') {
+            include __DIR__ . '/views/admin_mensagens.php';
         } elseif ($sub_acao === 'horarios') {
             include __DIR__ . '/views/admin_horarios.php';
         } elseif ($sub_acao === 'whatsapp') {

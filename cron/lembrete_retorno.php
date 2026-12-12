@@ -64,18 +64,20 @@ try {
     // Um registro por cliente e barbearia: ultimo atendimento concluido.
     $stmt = $db->query("
         SELECT a.barbearia_id, a.cliente_id,
-               c.nome AS cliente, c.whatsapp,
-               c.lembrete_retorno_autorizado AS autorizado,
-               b.nome AS barbearia, b.slug AS barbearia_slug,
-               b.lembrete_retorno_antecedencia_dias AS antecedencia
+            c.nome AS cliente, c.whatsapp,
+            c.lembrete_retorno_autorizado AS autorizado,
+            b.nome AS barbearia, b.slug AS barbearia_slug,
+            b.mensagem_retorno,
+            b.lembrete_retorno_antecedencia_dias AS antecedencia
         FROM agendamentos a
         JOIN clientes c ON c.id = a.cliente_id
-                       AND c.barbearia_id = a.barbearia_id
+                    AND c.barbearia_id = a.barbearia_id
         JOIN barbearias b ON b.id = a.barbearia_id
         WHERE a.status = 'concluido' AND b.ativo = 1
         GROUP BY a.barbearia_id, a.cliente_id,
-                 c.nome, c.whatsapp, c.lembrete_retorno_autorizado,
-                 b.nome, b.slug, b.lembrete_retorno_antecedencia_dias
+                c.nome, c.whatsapp, c.lembrete_retorno_autorizado,
+                b.nome, b.slug, b.mensagem_retorno,
+                b.lembrete_retorno_antecedencia_dias
     ");
     $clientes = $stmt->fetchAll(PDO::FETCH_ASSOC);
 
@@ -152,7 +154,9 @@ try {
             $mensagem = montarMensagemRetorno(
                 (string)$cliente['cliente'],
                 (string)$cliente['barbearia'],
-                $appUrl . '/agenda/' . rawurlencode((string)$cliente['barbearia_slug'])
+                $appUrl . '/agenda/' .
+                    rawurlencode((string)$cliente['barbearia_slug']),
+                $cliente['mensagem_retorno'] ?? null
             );
             $payload = json_encode(['number' => $numero, 'text' => $mensagem],
                 JSON_UNESCAPED_UNICODE | JSON_THROW_ON_ERROR);
