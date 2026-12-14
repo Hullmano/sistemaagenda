@@ -1,9 +1,28 @@
 RewriteEngine On
 RewriteBase /agenda/
 
-# Não redireciona se for um arquivo real (CSS, JS, Imagens, PWA Manifest)
+# Impede a listagem de diretorios.
+Options -Indexes
+
+# Bloqueia arquivos e diretorios ocultos.
+RewriteRule (^|/)\. - [F,L,NC]
+
+# Bloqueia o acesso HTTP aos diretorios internos.
+RewriteRule ^(helpers|cron|storage|database|sql)(/|$) - [F,L,NC]
+
+# Bloqueia arquivos internos de configuracao.
+<FilesMatch "^(db\.php|config.*\.php|composer\.(json|lock))$">
+    Require all denied
+</FilesMatch>
+
+# Bloqueia backups, arquivos SQL e logs.
+<FilesMatch "(?i)\.(bak[^.]*|sql|log|old|orig|save|swp|ini|env|dist)$">
+    Require all denied
+</FilesMatch>
+
+# Preserva o funcionamento dos arquivos publicos.
 RewriteCond %{REQUEST_FILENAME} !-f
 RewriteCond %{REQUEST_FILENAME} !-d
 
-# Captura tudo após a barra e envia para o index.php como o parâmetro 'url'
+# Encaminha as rotas para o sistema.
 RewriteRule ^(.*)$ index.php?url=$1 [QSA,L]
