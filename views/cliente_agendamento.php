@@ -46,12 +46,41 @@ $servicos_reais = $stmt->fetchAll();
 </head>
 <body class="pb-5">
 
+    <?php
+    require_once __DIR__ . '/../helpers/logo_barbearia.php';
+
+    $logoUrl = gerarUrlLogoBarbearia(
+        (int)$barbearia_id,
+        $barbearia['logo_arquivo'] ?? null
+    );
+    ?>
     <!-- Header da Barbearia -->
     <header class="header-custom sticky-top py-3 px-3 shadow-lg">
         <div class="max-w-md mx-auto d-flex justify-content-between align-items-center" style="max-width: 450px;">
-            <div>
-                <h5 class="m-0 fw-bold text-warning"><?php echo htmlspecialchars($barbearia_nome); ?></h5>
-                <small class="text-secondary text-xs">Agendamento Online Mobile</small>
+            <div style="min-width: 0; padding-right: 12px;">
+                <?php if ($logoUrl !== null): ?>
+
+                    <img
+                        src="<?= htmlspecialchars($logoUrl, ENT_QUOTES, 'UTF-8') ?>"
+                        alt="<?= htmlspecialchars($barbearia_nome, ENT_QUOTES, 'UTF-8') ?>"
+                        style="max-width: 170px; width: 100%; height: 60px; object-fit: contain; object-position: left center;"
+                        onerror="this.hidden = true; document.getElementById('marcaTexto').hidden = false;"
+                    >
+
+                <?php endif; ?>
+
+                <div id="marcaTexto" <?= $logoUrl !== null ? 'hidden' : '' ?>>
+
+                    <h5 class="m-0 fw-bold text-warning">
+                        <?= htmlspecialchars($barbearia_nome, ENT_QUOTES, 'UTF-8') ?>
+                    </h5>
+
+                    <small class="text-secondary text-xs">
+                        Agendamento Online Mobile
+                    </small>
+
+                </div>
+
             </div>
             <div class="d-flex align-items-center gap-2">
                 <a

@@ -12,3 +12,8 @@
 # Arquivos temporarios de testes
 /testes/
 /testar_codigo_cliente_local.php
+# Logomarcas enviadas pelas barbearias
+/storage/logos/*
+
+# Arquivos de backup
+*.bak*

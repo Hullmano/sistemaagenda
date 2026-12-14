@@ -93,7 +93,7 @@ if ($slug_filtrado === 'plataforma') {
 
 // 3. Busca a barbearia ativa no banco de dados do Droplet
 $db = \Database::getConnection();
-$stmt = $db->prepare("SELECT id, nome, whatsapp_num FROM barbearias WHERE slug = ? AND ativo = 1 LIMIT 1");
+$stmt = $db->prepare("SELECT id, nome, whatsapp_num, logo_arquivo FROM barbearias WHERE slug = ? AND ativo = 1 LIMIT 1");
 $stmt->execute([$slug_filtrado]);
 $barbearia = $stmt->fetch();
 
@@ -148,7 +148,7 @@ if ($barbearia) {
         }
 
         // Áreas restritas ao proprietário.
-        $rotas_dono = ['horarios', 'whatsapp', 'financeiro', 'clientes'];
+        $rotas_dono = ['horarios', 'whatsapp', 'financeiro', 'clientes', 'personalizacao'];
 
         if (
             in_array($sub_acao, $rotas_dono, true) &&
@@ -227,6 +227,8 @@ if ($barbearia) {
             include __DIR__ . '/views/admin_servicos.php';
         } elseif ($sub_acao === 'mensagens') {
             include __DIR__ . '/views/admin_mensagens.php';
+        } elseif ($sub_acao === 'personalizacao') {
+            include __DIR__ . '/views/admin_personalizacao.php';
         } elseif ($sub_acao === 'horarios') {
             include __DIR__ . '/views/admin_horarios.php';
         } elseif ($sub_acao === 'whatsapp') {

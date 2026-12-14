@@ -510,6 +510,12 @@ if ($usuario['nivel'] === 'barbeiro') {
                         <a href="/agenda/<?php echo $slug_filtrado; ?>/admin/whatsapp" class="btn btn-sm btn-dark border-secondary text-success rounded-3 p-2 text-decoration-none d-flex align-items-center" title="Configurar WhatsApp">
                             <i class="fa-brands fa-whatsapp fs-6"></i>
                         </a>
+                        <a href="/agenda/<?= rawurlencode($slug_filtrado) ?>/admin/personalizacao"
+                            class="btn btn-sm btn-dark border-secondary text-warning rounded-3 p-2 text-decoration-none d-flex align-items-center"
+                            title="Personalização"
+                            aria-label="Personalização da barbearia">
+                            <i class="fa-solid fa-palette"></i>
+                        </a>
                     <?php endif; ?>
                     </div>
                 </div>
