@@ -36,7 +36,7 @@ try {
         responderWebhook(401, ['erro' => 'Nao autorizado.']);
     }
 
-    $conteudo = file_get_contents('php://input');
+    $conteudo = file_get_contents('php://input', false, null, 0, 65537);
 
     if ($conteudo === false || strlen($conteudo) > 65536) {
         responderWebhook(413, ['erro' => 'Conteudo invalido.']);
@@ -49,9 +49,15 @@ try {
     }
 
     // 1. Processa somente eventos de novas mensagens.
-    $tipoEvento = strtolower(
-        (string) ($evento['event'] ?? '')
-    );
+    $tipoEvento = $evento['event'] ?? null;
+
+    if (!is_string($tipoEvento)) {
+        responderWebhook(400, [
+            'erro' => 'Tipo de evento invalido.'
+        ]);
+    }
+
+    $tipoEvento = strtolower($tipoEvento);
 
     if ($tipoEvento !== 'messages.upsert') {
         responderWebhook(200, [
