@@ -127,7 +127,7 @@ try {
 
     $usuario = $resultado['usuario'];
 
-    session_regenerate_id(true);
+    registrarInicioSessaoAgenda();
 
     $_SESSION['usuario'] = [
         'id' => (int)$usuario['id'],

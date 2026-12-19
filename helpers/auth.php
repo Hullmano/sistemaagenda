@@ -1,26 +1,17 @@
 <?php
 // helpers/auth.php
 
+require_once __DIR__ . '/sessao_segura.php';
+
 function iniciarSessaoAdmin(): void
 {
-    if (session_status() === PHP_SESSION_ACTIVE) {
-        return;
-    }
-
-    $https = !empty($_SERVER['HTTPS'])
-        && $_SERVER['HTTPS'] !== 'off';
-
-    session_name('agenda_admin');
-
-    session_set_cookie_params([
-        'lifetime' => 0,
-        'path' => '/agenda',
-        'secure' => $https,
-        'httponly' => true,
-        'samesite' => 'Lax'
-    ]);
-
-    session_start();
+    iniciarSessaoSeguraAgenda(
+        'agenda_admin',
+        'admin',
+        'usuario',
+        7200,
+        43200
+    );
 }
 
 function usuarioLogado(): ?array

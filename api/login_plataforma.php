@@ -99,7 +99,7 @@ try {
 
     $admin = $resultado['usuario'];
 
-    session_regenerate_id(true);
+    registrarInicioSessaoAgenda();
 
     $_SESSION['admin_plataforma_id'] = (int)$admin['id'];
 

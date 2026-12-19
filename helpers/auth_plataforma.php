@@ -1,33 +1,17 @@
 <?php
 // helpers/auth_plataforma.php
 
+require_once __DIR__ . '/sessao_segura.php';
+
 function iniciarSessaoPlataforma(): void
 {
-    if (session_status() === PHP_SESSION_ACTIVE) {
-        if (session_name() !== 'agenda_plataforma') {
-            throw new RuntimeException(
-                'Outra sessão está ativa.'
-            );
-        }
-        return;
-    }
-
-    $https = !empty($_SERVER['HTTPS'])
-        && $_SERVER['HTTPS'] !== 'off';
-
-    ini_set('session.use_strict_mode', '1');
-
-    session_name('agenda_plataforma');
-
-    session_set_cookie_params([
-        'lifetime' => 0,
-        'path' => '/agenda',
-        'secure' => $https,
-        'httponly' => true,
-        'samesite' => 'Lax'
-    ]);
-
-    session_start();
+    iniciarSessaoSeguraAgenda(
+        'agenda_plataforma',
+        'plataforma',
+        'admin_plataforma_id',
+        1800,
+        28800
+    );
 }
 
 // Verifica a sessão e confirma que o administrador

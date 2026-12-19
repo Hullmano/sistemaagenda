@@ -1,36 +1,17 @@
 <?php
 // helpers/auth_cliente.php
 
+require_once __DIR__ . '/sessao_segura.php';
+
 function iniciarSessaoCliente(): void
 {
-    if (session_status() === PHP_SESSION_ACTIVE) {
-        if (session_name() !== 'agenda_cliente') {
-            throw new RuntimeException(
-                'Outra sessão está ativa.'
-            );
-        }
-
-        return;
-    }
-
-    ini_set('session.use_strict_mode', '1');
-
-    // Mantenha o restante da função como está.
-
-    $https = !empty($_SERVER['HTTPS'])
-        && $_SERVER['HTTPS'] !== 'off';
-
-    session_name('agenda_cliente');
-
-    session_set_cookie_params([
-        'lifetime' => 0,
-        'path' => '/agenda',
-        'secure' => $https,
-        'httponly' => true,
-        'samesite' => 'Lax'
-    ]);
-
-    session_start();
+    iniciarSessaoSeguraAgenda(
+        'agenda_cliente',
+        'cliente',
+        'cliente_auth',
+        1800,
+        86400
+    );
 }
 
 function autenticarSessaoCliente(
@@ -44,7 +25,7 @@ function autenticarSessaoCliente(
     }
 
     iniciarSessaoCliente();
-    session_regenerate_id(true);
+    registrarInicioSessaoAgenda();
 
     $_SESSION['cliente_auth'] = [
         'barbearia_id' => $barbeariaId,
@@ -64,14 +45,6 @@ function obterClienteAutenticado(int $barbeariaId): ?int
         (int)($auth['barbearia_id'] ?? 0) !== $barbeariaId ||
         (int)($auth['cliente_id'] ?? 0) <= 0
     ) {
-        return null;
-    }
-
-    // Expira a sessão após 30 minutos de inatividade.
-    if (
-        time() - (int)($auth['ultimo_acesso'] ?? 0) > 1800
-    ) {
-        unset($_SESSION['cliente_auth']);
         return null;
     }
 
