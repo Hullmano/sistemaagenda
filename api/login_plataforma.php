@@ -3,6 +3,7 @@
 
 require_once __DIR__ . '/../db.php';
 require_once __DIR__ . '/../helpers/auth_plataforma.php';
+require_once __DIR__ . '/../helpers/controle_login.php';
 
 iniciarSessaoPlataforma();
 
@@ -15,6 +16,7 @@ function voltarLoginPlataforma(string $mensagem): void
         true,
         303
     );
+
     exit;
 }
 
@@ -23,9 +25,14 @@ if ($_SERVER['REQUEST_METHOD'] !== 'POST') {
     exit('Método não permitido.');
 }
 
-$email = trim((string)($_POST['email'] ?? ''));
-$senha = $_POST['senha'] ?? null;
-$csrf = $_POST['csrf_token'] ?? null;
+$email = is_string($_POST['email'] ?? null)
+    ? trim($_POST['email']) : '';
+
+$senha = is_string($_POST['senha'] ?? null)
+    ? $_POST['senha'] : '';
+
+$csrf = is_string($_POST['csrf_token'] ?? null)
+    ? $_POST['csrf_token'] : null;
 
 if (!validarTokenCsrfPlataforma($csrf)) {
     http_response_code(403);
@@ -33,33 +40,64 @@ if (!validarTokenCsrfPlataforma($csrf)) {
 }
 
 if (
+    strlen($email) > 254 ||
     !filter_var($email, FILTER_VALIDATE_EMAIL) ||
-    !is_string($senha) ||
-    $senha === ''
+    $senha === '' ||
+    strlen($senha) > 4096
 ) {
-    voltarLoginPlataforma('Informe um e-mail e uma senha válidos.');
+    voltarLoginPlataforma(
+        'Informe um e-mail e uma senha válidos.'
+    );
 }
 
 try {
     $db = Database::getConnection();
 
-    $stmt = $db->prepare("
-        SELECT id, nome, email, senha
-        FROM administradores_plataforma
-        WHERE email = ?
-          AND ativo = 1
-        LIMIT 1
-    ");
+    $resultado = controlarTentativaLogin(
+        $db,
+        'plataforma',
+        $email,
+        $_SERVER['REMOTE_ADDR'] ?? '',
+        function () use ($db, $email, $senha): ?array {
 
-    $stmt->execute([$email]);
-    $admin = $stmt->fetch(PDO::FETCH_ASSOC);
+            $stmt = $db->prepare("
+                SELECT id, nome, email, senha
+                FROM administradores_plataforma
+                WHERE email = ?
+                  AND ativo = 1
+                LIMIT 1
+            ");
 
-    if (
-        !$admin ||
-        !password_verify($senha, $admin['senha'])
-    ) {
-        voltarLoginPlataforma('E-mail ou senha incorretos.');
+            $stmt->execute([$email]);
+
+            $admin = $stmt->fetch(PDO::FETCH_ASSOC);
+
+            $hash = $admin['senha'] ??
+                '$2y$10$92IXUNpkjO0rOQ5byMi.Ye4oKoEa3Ro9llC/.og/at2.uheWG/igi';
+
+            $senhaValida = password_verify($senha, $hash);
+
+            if (!$admin || !$senhaValida) {
+                return null;
+            }
+
+            return $admin;
+        }
+    );
+
+    if ($resultado['status'] === 'bloqueado') {
+        voltarLoginPlataforma(
+            'Muitas tentativas de acesso. Tente novamente em alguns minutos.'
+        );
     }
+
+    if ($resultado['status'] !== 'ok') {
+        voltarLoginPlataforma(
+            'E-mail ou senha incorretos.'
+        );
+    }
+
+    $admin = $resultado['usuario'];
 
     session_regenerate_id(true);
 
@@ -67,17 +105,19 @@ try {
 
     unset($_SESSION['plataforma_login_erro']);
 
-    $_SESSION['csrf_plataforma'] = bin2hex(random_bytes(32));
+    $_SESSION['csrf_plataforma'] =
+        bin2hex(random_bytes(32));
 
     header(
         'Location: /agenda/plataforma',
         true,
         303
     );
+
     exit;
 
 } catch (Throwable $e) {
-    error_log('Erro no login da plataforma: ' . $e->getMessage());
+    error_log('Erro interno no login da plataforma.');
 
     http_response_code(500);
     exit('Erro interno ao realizar login.');
