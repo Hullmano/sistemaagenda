@@ -7,12 +7,15 @@ header('Cache-Control: no-store');
 require_once __DIR__ . '/../db.php';
 require_once __DIR__ . '/../config.php';
 require_once __DIR__ . '/../helpers/auth_cliente.php';
+require_once __DIR__ . '/../helpers/requisicao_otp.php';
 
 if ($_SERVER['REQUEST_METHOD'] !== 'POST') {
     http_response_code(405);
     echo json_encode(['erro' => 'Método não permitido.']);
     exit;
 }
+
+$dados = lerRequisicaoOtp();
 
 // Mantém a autenticação bloqueada até a ativação segura.
 try {
@@ -23,14 +26,6 @@ try {
         echo json_encode([
             'erro' => 'Acesso ao perfil temporariamente indisponível.'
         ]);
-        exit;
-    }
-
-    $dados = json_decode(file_get_contents('php://input'), true);
-
-    if (!is_array($dados)) {
-        http_response_code(400);
-        echo json_encode(['erro' => 'Dados inválidos.']);
         exit;
     }
 

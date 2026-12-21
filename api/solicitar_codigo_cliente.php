@@ -9,6 +9,7 @@ require_once __DIR__ . '/../helpers/telefone.php';
 require_once __DIR__ . '/../helpers/auth_cliente.php';
 require_once __DIR__ . '/../helpers/limite_acesso_cliente.php';
 require_once __DIR__ . '/../helpers/solicitar_codigo_cliente.php';
+require_once __DIR__ . '/../helpers/requisicao_otp.php';
 
 // Ainda não gera nem envia códigos.
 // Diagnóstico inicial: valida barbearia e telefone.
@@ -21,21 +22,33 @@ if ($_SERVER['REQUEST_METHOD'] !== 'POST') {
     exit;
 }
 
-$dados = json_decode(
-    file_get_contents('php://input'),
-    true
-);
+$dados = lerRequisicaoOtp();
 
-$barbeariaId = isset($dados['barbearia_id'])
-    ? (int)$dados['barbearia_id']
-    : 0;
+$idRecebido = $dados['barbearia_id'] ?? null;
+
+$barbeariaId = 0;
+
+if (
+    is_int($idRecebido) ||
+    (is_string($idRecebido) && ctype_digit($idRecebido))
+) {
+    $barbeariaId = filter_var(
+        $idRecebido,
+        FILTER_VALIDATE_INT,
+        ['options' => [
+            'min_range' => 1,
+            'max_range' => 2147483647
+        ]]
+    ) ?: 0;
+}
 
 $whatsapp = isset($dados['whatsapp']) &&
     is_string($dados['whatsapp'])
     ? trim($dados['whatsapp'])
     : '';
 
-if ($barbeariaId <= 0 || $whatsapp === '') {
+if ($barbeariaId <= 0 || $whatsapp === '' || strlen($whatsapp) > 40)
+{
     http_response_code(400);
     echo json_encode([
         'erro' => 'Dados inválidos.'
@@ -139,6 +152,11 @@ $slugBarbearia = $barbearia['slug'] ?? '';
 
     // Não mantém uma solicitação anterior ao iniciar outra tentativa.
     iniciarSessaoCliente();
+
+    unset(
+        $_SESSION['cliente_otp_pendente'],
+        $_SESSION['cliente_otp_tentativas']
+    );
 
     if ($otpAtivo && $clienteId) {
         try {
