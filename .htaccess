@@ -8,7 +8,7 @@ Options -Indexes
 RewriteRule (^|/)\. - [F,L,NC]
 
 # Bloqueia o acesso HTTP aos diretorios internos.
-RewriteRule ^(helpers|cron|storage|database|sql)(/|$) - [F,L,NC]
+RewriteRule ^(helpers|cron|storage|database|sql|views)(/|$) - [F,L,NC]
 
 # Bloqueia arquivos internos de configuracao.
 <FilesMatch "^(db\.php|config.*\.php|composer\.(json|lock))$">

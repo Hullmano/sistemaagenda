@@ -10,7 +10,34 @@ require_once __DIR__ . '/../db.php';
 require_once __DIR__ . '/../helpers/agenda.php';
 require_once __DIR__ . '/../helpers/auth.php';
 
-// 2. Captura os parâmetros enviados via GET
+try {
+    // Captura e valida os parâmetros enviados via GET.
+    $barbearia_id = filter_var(
+        $_GET['barbearia_id'] ?? null,
+        FILTER_VALIDATE_INT
+    );
+
+    $servico_id = filter_var(
+        $_GET['servico_id'] ?? null,
+        FILTER_VALIDATE_INT
+    );
+
+    $data_desejada = $_GET['data'] ?? '';
+
+    if (
+        !$barbearia_id ||
+        $barbearia_id <= 0 ||
+        !$servico_id ||
+        $servico_id <= 0 ||
+        !is_string($data_desejada) ||
+        !preg_match('/^\d{4}-\d{2}-\d{2}$/D', $data_desejada)
+    ) {
+        http_response_code(400);
+        echo json_encode([
+            'erro' => 'Parâmetros inválidos ou ausentes.'
+        ]);
+        exit;
+    }
 $barbearia_id = isset($_GET['barbearia_id']) ? (int)$_GET['barbearia_id'] : 0;
 $data_desejada = isset($_GET['data']) ? $_GET['data'] : '';
 $servico_id = isset($_GET['servico_id']) ? (int)$_GET['servico_id'] : 0;
@@ -30,7 +57,10 @@ if (isset($_GET['usuario_id'])) {
         exit;
     }
 
-    $usuario_id = (int)$_GET['usuario_id'];
+    $usuario_id = filter_var(
+        $_GET['usuario_id'],
+        FILTER_VALIDATE_INT
+    );
 
     if (
         $usuario_id <= 0 ||
@@ -145,7 +175,6 @@ if (!$data_valida || $data_valida->format('Y-m-d') !== $data_desejada || $data_v
     exit;
 }
 
-try {
     $db = \Database::getConnection();
 
     // 3. Busca a duração do serviço selecionado no banco de dados
@@ -187,7 +216,14 @@ try {
         'horarios' => $horarios_livres
     ]);
 
-} catch (Exception $e) {
+} catch (Throwable $e) {
+    error_log(
+        'Erro na consulta de horários: ' . $e->getMessage()
+    );
+
     http_response_code(500);
-    echo json_encode(['erro' => 'Erro interno no servidor: ' . $e->getMessage()]);
+
+    echo json_encode([
+        'erro' => 'Não foi possível consultar os horários disponíveis.'
+    ], JSON_UNESCAPED_UNICODE);
 }

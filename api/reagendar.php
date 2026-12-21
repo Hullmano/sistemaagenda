@@ -118,9 +118,13 @@ try {
             status
         FROM agendamentos
         WHERE id = ?
+            AND barbearia_id = ?
         FOR UPDATE
     ");
-    $stmt->execute([$id]);
+    $stmt->execute([
+        $id,
+        (int)$usuario['barbearia_id']
+    ]);
     $agendamento = $stmt->fetch();
 
     if (!$agendamento) {
